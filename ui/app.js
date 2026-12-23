@@ -17,9 +17,12 @@ function el(tag, props = {}, ...children) {
 }
 
 function show(...children) {
-  view.replaceChildren(el("img", { className: "logo", src: "logo.svg", alt: "bongodex" }), ...children);
+  view.replaceChildren(el("img", { className: "logo", src: "logo.svg", alt: "bongodex" }), ...children.filter((child) => child !== null));
   view.scrollTop = 0;
 }
+
+/** An icon that can't load leaves only the name. */
+const hide = ({ target }) => target.remove();
 
 const heading = (value) => el("h1", { className: "center" }, value);
 const paragraph = (value, className = "") => el("p", { className }, value);
@@ -132,7 +135,7 @@ function done(name, equipped) {
             el(
               "figure",
               {},
-              item.icon ? el("img", { src: item.icon, alt: "" }) : null,
+              item.icon ? el("img", { src: item.icon, alt: "", onerror: hide }) : null,
               el("figcaption", {}, item.name),
             ),
           ),
