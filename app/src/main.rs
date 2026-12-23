@@ -1,0 +1,105 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod commands;
+mod text;
+mod tray;
+
+use bongodex_core::{
+    engine::{Engine, TICK},
+    platform::System,
+};
+use std::{
+    sync::{atomic::AtomicU64, Arc, Mutex},
+    thread,
+    time::Instant,
+};
+use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_autostart::MacosLauncher;
+
+/// Test builds can point somewhere else at compile time. Released builds cannot be redirected.
+const ORIGIN: &str = match option_env!("BONGODEX_ORIGIN") {
+    Some(origin) => origin,
+    None => "https://bongodex.com",
+};
+const BACKGROUND_FLAG: &str = "--background";
+
+pub struct App {
+    pub engine: Arc<Engine>,
+    /// Identifies the current attempt to connect, so that an older one stops asking.
+    pub link_attempt: AtomicU64,
+    pub link_page: Mutex<String>,
+}
+
+pub fn show_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+        return;
+    }
+    let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+        .title("bongodex Desktop")
+        .inner_size(440.0, 640.0)
+        .resizable(false)
+        .maximizable(false)
+        .center()
+        .theme(Some(tauri::Theme::Dark))
+        .build();
+    if let Err(error) = window {
+        eprintln!("the window could not open: {error}");
+    }
+}
+
+fn record_in_background(app: AppHandle, engine: Arc<Engine>) {
+    thread::spawn(move || {
+        let mut shown = None;
+        loop {
+            engine.tick(Instant::now(), chrono::Local::now());
+            engine.sync_if_due(chrono::Utc::now());
+            let status = engine.status();
+            let current = (status.activity, status.paused);
+            if shown.replace(current) != Some(current) {
+                tray::refresh(&app, &status);
+            }
+            thread::sleep(TICK);
+        }
+    });
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![BACKGROUND_FLAG])))
+        .invoke_handler(tauri::generate_handler![
+            commands::status,
+            commands::begin,
+            commands::start_link,
+            commands::open_link_page,
+            commands::open_page,
+            commands::finish_setup,
+            commands::set_paused,
+            commands::set_autostart,
+            commands::unlink,
+        ])
+        .setup(|app| {
+            let path = app.path().app_local_data_dir()?.join("state.json");
+            let engine = Arc::new(Engine::new(ORIGIN, Box::new(System), path));
+            app.manage(App { engine: engine.clone(), link_attempt: AtomicU64::new(0), link_page: Mutex::default() });
+            tray::create(app.handle(), &engine.status())?;
+            let background = std::env::args().any(|argument| argument == BACKGROUND_FLAG);
+            if !background || !engine.status().setup_done {
+                show_window(app.handle());
+            }
+            record_in_background(app.handle().clone(), engine);
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("bongodex Desktop starts")
+        .run(|app, event| match event {
+            // Closing the window keeps the app next to the clock.
+            RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
+            RunEvent::Exit => app.state::<App>().engine.save(),
+            _ => {}
+        });
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-status",
+    "allow-begin",
+    "allow-start-link",
+    "allow-open-link-page",
+    "allow-open-page",
+    "allow-finish-setup",
+    "allow-set-paused",
+    "allow-set-autostart",
+    "allow-unlink"
+  ]
+}

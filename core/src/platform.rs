@@ -1,0 +1,34 @@
+//! The questions the app asks the operating system. None of them involve reading keys.
+
+use crate::game::RawValue;
+use std::time::Duration;
+
+pub trait Platform: Send + Sync {
+    fn game_running(&self) -> bool;
+    /// Time since the last keyboard, mouse or trackpad activity in the whole system.
+    fn idle_for(&self) -> Duration;
+    /// Bongo Cat settings accepted by [`crate::game::is_relevant`]. `None` if they can't be read.
+    fn game_settings(&self) -> Option<Vec<(String, RawValue)>>;
+}
+
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use windows::System;
+
+/// Lets the app start on systems where recording isn't available yet.
+#[cfg(not(windows))]
+pub struct System;
+
+#[cfg(not(windows))]
+impl Platform for System {
+    fn game_running(&self) -> bool {
+        false
+    }
+    fn idle_for(&self) -> Duration {
+        Duration::ZERO
+    }
+    fn game_settings(&self) -> Option<Vec<(String, RawValue)>> {
+        None
+    }
+}
