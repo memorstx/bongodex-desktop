@@ -1,6 +1,9 @@
 //! What the app keeps on this computer, in one JSON file.
 
-use crate::{game::GameState, usage::Days};
+use crate::{
+    game::GameState,
+    usage::{Days, Session},
+};
 use serde::{Deserialize, Serialize};
 use std::{fs, io, path::Path};
 
@@ -17,6 +20,7 @@ pub struct Store {
     /// Seconds since 1970, UTC.
     pub last_sync_at: i64,
     pub days: Days,
+    pub session: Session,
     pub game: Option<GameState>,
     pub update_attempt: Option<UpdateAttempt>,
 }
@@ -38,6 +42,7 @@ impl Default for Store {
             sync_every_minutes: DEFAULT_SYNC_MINUTES,
             last_sync_at: 0,
             days: Days::new(),
+            session: Session::default(),
             game: None,
             update_attempt: None,
         }

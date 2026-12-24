@@ -5,9 +5,9 @@ use crate::{
     game,
     platform::Platform,
     store::{Store, UpdateAttempt},
-    usage::{Reading, Tracker},
+    usage::{Reading, Session, Tracker},
 };
-use chrono::{DateTime, Local, Utc};
+use chrono::{DateTime, Local, Timelike, Utc};
 use serde::Serialize;
 use std::{
     path::PathBuf,
@@ -150,15 +150,19 @@ impl Engine {
         } else {
             self.read_game();
             let mut store = self.store();
-            let (items, emotes) = store.game.as_ref().map(|state| (state.equipped.clone(), state.emotes.clone())).unwrap_or_default();
-            self.runtime().tracker.record(&mut store.days, Reading {
+            let game = store.game.clone().unwrap_or_default();
+            let Store { days, session, .. } = &mut *store;
+            self.runtime().tracker.record(days, session, Reading {
                 day: &clock.format("%Y-%m-%d").to_string(),
                 time_zone: &iana_time_zone::get_timezone().unwrap_or_else(|_| "UTC".into()),
                 // The time before the game opened does not count.
                 elapsed: if was_recording { elapsed } else { Duration::ZERO },
                 idle_for: self.platform.idle_for(),
-                items: &items,
-                emotes: &emotes,
+                items: &game.equipped,
+                emotes: &game.emotes,
+                theme: game.ui_theme,
+                hour: clock.hour() as usize,
+                now: clock.timestamp(),
             });
             while store.days.len() > MAX_STORED_DAYS {
                 store.days.pop_first();
@@ -249,6 +253,7 @@ impl Engine {
                 store.account_name = name.clone();
                 // Days recorded for another account must never reach this one.
                 store.days.clear();
+                store.session = Session::default();
             });
         }
         Ok(result)

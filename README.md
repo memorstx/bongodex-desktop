@@ -23,8 +23,9 @@ bongodex account needs an invitation to connect.
 | Whether you are at the computer | the time since the last input, as reported by Windows |
 
 With that, it adds up how long the game is open, how long you are active or away
-(5 minutes without input), how long you wear each set and how long
-each emoji is equipped.
+(5 minutes without input), how long you wear each set, and how long each
+emoji and UI theme is in use. It also counts your active time in each hour of the day, how many times you play, your
+longest session and how many times you change your set.
 
 It never reads which keys you press, your screen, your files, or any other value of the game's
 settings, such as lobbies or other players.
@@ -41,6 +42,8 @@ The installation ID, platform and version are also sent when you press "Get star
 
 We use this data to improve your experience and to create statistics and personalized content in
 bongodex. Read the [privacy notice](https://bongodex.com/privacy/desktop?lang=en).
+
+bongodex keeps the presets and favorites that you remove from the game, with the dates, as a backup.
 
 You can disconnect the app from its settings. To also delete what it sent, go to
 [bongodex.com/desktop](https://bongodex.com/desktop): your Bongo Cat items and your bongodex account stay the same. Until it is sent, the data stays in
