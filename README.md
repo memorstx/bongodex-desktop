@@ -5,6 +5,11 @@ It connects the game on your PC with your bongodex account. Windows only for now
 
 bongodex is a community project. It is not affiliated with Irox Games or Valve.
 
+## Download
+
+Get the installer from [Releases](https://github.com/memorstx/bongodex-desktop/releases). The app is in beta, so your
+bongodex account needs an invitation to connect.
+
 ## What it reads
 
 | Data | Where it comes from |
