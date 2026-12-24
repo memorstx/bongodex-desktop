@@ -1,8 +1,8 @@
 //! Everything the window can ask for.
 
-use crate::{text, tray, App};
+use crate::{browser, show_window, text, tray, App};
 use bongodex_core::{
-    api::{ApiError, EquippedItem, LinkPoll, Registration},
+    api::{ApiError, EquippedItem, LinkPoll, LinkStart, Registration},
     engine::Status,
 };
 use serde::Serialize;
@@ -13,7 +13,9 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_autostart::ManagerExt;
-use tauri_plugin_opener::OpenerExt;
+
+/// An unanswered code is replaced a few times. After that, the person decides.
+const MAX_RENEWALS: u32 = 3;
 
 type Result<T> = std::result::Result<T, &'static str>;
 
@@ -30,6 +32,8 @@ fn code(error: ApiError) -> &'static str {
 pub struct WindowStatus {
     #[serde(flatten)]
     status: Status,
+    pending_link: Option<PendingLink>,
+    beta: bool,
     language: &'static str,
     version: &'static str,
 }
@@ -38,6 +42,8 @@ pub struct WindowStatus {
 pub fn status(state: State<App>) -> WindowStatus {
     WindowStatus {
         status: state.engine.status(),
+        pending_link: state.pending_link.lock().unwrap().clone(),
+        beta: state.beta.load(Ordering::SeqCst),
         language: text::language(),
         version: bongodex_core::api::APP_VERSION,
     }
@@ -46,72 +52,128 @@ pub fn status(state: State<App>) -> WindowStatus {
 /// The first request the app ever makes. It happens after the person chooses to start.
 #[tauri::command(async)]
 pub fn begin(state: State<App>) -> Result<Registration> {
-    state.engine.register().map_err(code)
+    let registration = state.engine.register().map_err(code)?;
+    state.beta.store(registration.beta, Ordering::SeqCst);
+    Ok(registration)
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingLink {
+    user_code: String,
+    url: String,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct LinkCode {
-    user_code: String,
+pub struct StartedLink {
+    #[serde(flatten)]
+    link: PendingLink,
+    /// The browser may refuse to open. The window then shows the address.
+    opened: bool,
 }
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase", tag = "result")]
 enum LinkResult {
+    Renewed(PendingLink),
     Linked { name: Option<String>, equipped: Vec<EquippedItem> },
     Expired,
 }
 
-#[tauri::command(async)]
-pub fn start_link(app: AppHandle, state: State<App>) -> Result<LinkCode> {
-    let attempt = state.link_attempt.fetch_add(1, Ordering::SeqCst) + 1;
-    let link = state.engine.start_link().map_err(code)?;
+fn remember(state: &App, link: &LinkStart) -> PendingLink {
     let user_code = link.user_code.clone();
-    *state.link_page.lock().unwrap() = format!("/desktop/link?code={user_code}");
-    open_link_page(app.clone(), state)?;
-    thread::spawn(move || {
-        let state = app.state::<App>();
-        let deadline = Instant::now() + Duration::from_secs(link.expires_in_seconds);
-        let pause = Duration::from_secs(link.poll_seconds.clamp(2, 30));
-        let result = loop {
-            thread::sleep(pause);
-            if state.link_attempt.load(Ordering::SeqCst) != attempt {
-                return;
+    let url = format!("{}/desktop/link?code={user_code}", state.engine.origin());
+    let pending = PendingLink { user_code, url };
+    *state.pending_link.lock().unwrap() = Some(pending.clone());
+    pending
+}
+
+#[tauri::command(async)]
+pub fn start_link(app: AppHandle, state: State<App>) -> Result<StartedLink> {
+    let attempt = state.link_attempt.fetch_add(1, Ordering::SeqCst) + 1;
+    let start = state.engine.start_link().map_err(code)?;
+    let link = remember(&state, &start);
+    let waiting = app.clone();
+    thread::spawn(move || wait_for_link(&waiting, attempt, start));
+    let opened = browser::open(&app, &link.url);
+    Ok(StartedLink { link, opened })
+}
+
+fn wait_for_link(app: &AppHandle, attempt: u64, mut link: LinkStart) {
+    let state = app.state::<App>();
+    let replaced = || state.link_attempt.load(Ordering::SeqCst) != attempt;
+    let mut renewals = 0;
+    let result = loop {
+        match wait_for_answer(&state, &link, replaced) {
+            None => return,
+            Some(LinkPoll::Linked { name, .. }) => {
+                // The app works even if this first look at the game has to wait.
+                let equipped = state.engine.first_sync().unwrap_or_default();
+                break LinkResult::Linked { name, equipped };
             }
-            match state.engine.poll_link(&link.device_code) {
-                Ok(LinkPoll::Linked { name, .. }) => {
-                    // The app works even if this first look at the game has to wait.
-                    let equipped = state.engine.first_sync().unwrap_or_default();
-                    break LinkResult::Linked { name, equipped };
-                }
-                Ok(LinkPoll::Expired) => break LinkResult::Expired,
-                _ if Instant::now() >= deadline => break LinkResult::Expired,
-                _ => {}
+            Some(_) if renewals == MAX_RENEWALS => break LinkResult::Expired,
+            Some(_) => {}
+        }
+        renewals += 1;
+        match state.engine.start_link() {
+            _ if replaced() => return,
+            Ok(next) => {
+                link = next;
+                let _ = app.emit("link", LinkResult::Renewed(remember(&state, &link)));
             }
-        };
-        let _ = app.emit("link", result);
-    });
-    Ok(LinkCode { user_code })
+            Err(_) => break LinkResult::Expired,
+        }
+    };
+    *state.pending_link.lock().unwrap() = None;
+    if matches!(result, LinkResult::Linked { .. }) {
+        // The person is in the browser at this point.
+        show_window(app);
+    }
+    let _ = app.emit("link", result);
+}
+
+/// `None` means that this attempt was cancelled or replaced.
+fn wait_for_answer(state: &App, link: &LinkStart, replaced: impl Fn() -> bool) -> Option<LinkPoll> {
+    let deadline = Instant::now() + Duration::from_secs(link.expires_in_seconds);
+    let pause = Duration::from_secs(link.poll_seconds.clamp(2, 30));
+    loop {
+        thread::sleep(pause);
+        if replaced() {
+            return None;
+        }
+        match state.engine.poll_link(&link.device_code) {
+            Ok(answer @ (LinkPoll::Linked { .. } | LinkPoll::Expired)) => return Some(answer),
+            _ if Instant::now() >= deadline => return Some(LinkPoll::Expired),
+            _ => {}
+        }
+    }
+}
+
+#[tauri::command(async)]
+pub fn open_link_page(app: AppHandle, state: State<App>) -> bool {
+    let link = state.pending_link.lock().unwrap().clone();
+    link.is_some_and(|link| browser::open(&app, &link.url))
 }
 
 #[tauri::command]
-pub fn open_link_page(app: AppHandle, state: State<App>) -> Result<()> {
-    let page = state.link_page.lock().unwrap().clone();
-    open(&app, &page)
+pub fn cancel_link(state: State<App>) {
+    state.link_attempt.fetch_add(1, Ordering::SeqCst);
+    *state.pending_link.lock().unwrap() = None;
 }
 
 fn open(app: &AppHandle, path: &str) -> Result<()> {
     let url = format!("{}{path}", app.state::<App>().engine.origin());
-    app.opener().open_url(url, None::<&str>).map_err(|_| "unavailable")
+    browser::open(app, &url).then_some(()).ok_or("browser")
 }
 
 /// The window can only open these pages.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_page(app: AppHandle, page: &str) -> Result<()> {
     match page {
         "home" => open(&app, "/home"),
         "privacy" => open(&app, &format!("/privacy/desktop?lang={}", text::language())),
-        _ => Err("unavailable"),
+        _ => Err("browser"),
     }
 }
 

@@ -317,7 +317,7 @@ dependencies = [
 
 [[package]]
 name = "bongodex-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "getrandom 0.3.4",
@@ -331,7 +331,7 @@ dependencies = [
 
 [[package]]
 name = "bongodex-desktop"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "bongodex-core",
  "chrono",
@@ -342,6 +342,7 @@ dependencies = [
  "tauri-plugin-autostart",
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

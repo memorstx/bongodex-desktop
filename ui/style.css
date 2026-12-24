@@ -95,6 +95,22 @@ p {
   gap: 10px;
 }
 
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.pair button {
+  padding: 0 8px;
+}
+
+.row {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+}
+
 .note {
   font-size: 13px;
 }

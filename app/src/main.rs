@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod browser;
 mod commands;
 mod text;
 mod tray;
@@ -9,7 +10,10 @@ use bongodex_core::{
     platform::System,
 };
 use std::{
-    sync::{atomic::AtomicU64, Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, AtomicU64},
+        Arc, Mutex,
+    },
     thread,
     time::Instant,
 };
@@ -27,7 +31,9 @@ pub struct App {
     pub engine: Arc<Engine>,
     /// Identifies the current attempt to connect, so that an older one stops asking.
     pub link_attempt: AtomicU64,
-    pub link_page: Mutex<String>,
+    /// What the window shows while it waits, so that it can be closed and opened again.
+    pub pending_link: Mutex<Option<commands::PendingLink>>,
+    pub beta: AtomicBool,
 }
 
 pub fn show_window(app: &AppHandle) {
@@ -39,7 +45,7 @@ pub fn show_window(app: &AppHandle) {
     }
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
         .title(text::NAME)
-        .inner_size(440.0, 640.0)
+        .inner_size(440.0, 664.0)
         .resizable(false)
         .maximizable(false)
         .center()
@@ -76,6 +82,7 @@ fn main() {
             commands::begin,
             commands::start_link,
             commands::open_link_page,
+            commands::cancel_link,
             commands::open_page,
             commands::finish_setup,
             commands::unlink,
@@ -83,7 +90,12 @@ fn main() {
         .setup(|app| {
             let path = app.path().app_local_data_dir()?.join("state.json");
             let engine = Arc::new(Engine::new(ORIGIN, Box::new(System), path));
-            app.manage(App { engine: engine.clone(), link_attempt: AtomicU64::new(0), link_page: Mutex::default() });
+            app.manage(App {
+                engine: engine.clone(),
+                link_attempt: AtomicU64::new(0),
+                pending_link: Mutex::default(),
+                beta: AtomicBool::new(false),
+            });
             tray::create(app.handle(), &engine.status())?;
             let background = std::env::args().any(|argument| argument == BACKGROUND_FLAG);
             if !background || !engine.status().setup_done {

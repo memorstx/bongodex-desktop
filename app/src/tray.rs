@@ -29,7 +29,10 @@ pub fn create(app: &AppHandle, status: &Status) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "settings" => show_window(app),
-            "open" => drop(commands::open_page(app.clone(), "home")),
+            "open" => {
+                let app = app.clone();
+                std::thread::spawn(move || commands::open_page(app, "home"));
+            }
             "quit" => app.exit(0),
             _ => {}
         })

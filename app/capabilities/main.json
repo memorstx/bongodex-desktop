@@ -9,6 +9,7 @@
     "allow-begin",
     "allow-start-link",
     "allow-open-link-page",
+    "allow-cancel-link",
     "allow-open-page",
     "allow-finish-setup",
     "allow-unlink"

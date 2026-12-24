@@ -6,7 +6,7 @@ const view = document.getElementById("view");
 
 let status = await invoke("status");
 const t = text[status.language];
-let beta = false;
+let beta = status.beta;
 document.documentElement.lang = status.language;
 
 /** Builds an element. Text is always added as text, never as HTML. */
@@ -52,6 +52,9 @@ function button(label, className, action) {
   return node;
 }
 
+const privacyLink = (label, error) =>
+  button(label, "link", () => invoke("open_page", { page: "privacy" }).catch(() => fail(error, "privacy")));
+
 function welcome() {
   const error = errorLine();
   show(
@@ -70,29 +73,74 @@ function welcome() {
           fail(error, code);
         }
       }),
-      button(t.welcome.more, "link", () => invoke("open_page", { page: "privacy" })),
+      privacyLink(t.welcome.more, error),
     ),
   );
 }
 
 async function link(error) {
   try {
-    const { userCode } = await invoke("start_link");
-    show(
-      heading(t.link.title),
-      paragraph(t.link.body, "center"),
-      paragraph(userCode, "code center"),
-      paragraph(t.link.waiting, "note center"),
-      el(
-        "div",
-        { className: "group push" },
-        beta ? paragraph(t.link.beta, "note center") : null,
-        button(t.link.again, "secondary", () => invoke("open_link_page")),
-      ),
-    );
+    const started = await invoke("start_link");
+    waiting(started, { failure: started.opened ? null : "browser" });
   } catch (code) {
     fail(error, code);
   }
+}
+
+async function cancel() {
+  await invoke("cancel_link");
+  welcome();
+}
+
+async function copy(value) {
+  try {
+    await navigator.clipboard.writeText(value);
+  } catch {
+    // Older systems only allow copying what is selected on the page.
+    const field = el("textarea", { value });
+    document.body.append(field);
+    field.select();
+    document.execCommand("copy");
+    field.remove();
+  }
+}
+
+/** Every way out stays on screen while the browser has the next step. */
+function waiting({ userCode, url }, { renewed = false, failure = null } = {}) {
+  const error = errorLine();
+  if (failure) fail(error, failure);
+  const copyLink = button(t.link.copy, "secondary", async () => {
+    await copy(url);
+    copyLink.textContent = t.link.copied;
+  });
+  show(
+    heading(t.link.title),
+    paragraph(t.link.body, "center"),
+    paragraph(userCode, "code center"),
+    paragraph(renewed ? t.link.renewed : t.link.waiting, "note center"),
+    error,
+    el(
+      "div",
+      { className: "group push" },
+      el(
+        "div",
+        { className: "pair" },
+        button(t.link.again, "secondary", async () => {
+          error.hidden = true;
+          if (!(await invoke("open_link_page"))) fail(error, "browser");
+        }),
+        copyLink,
+      ),
+      paragraph(`${t.link.manual} ${t.link.notInvited}`, "note center"),
+      beta ? paragraph(t.link.beta, "note center") : null,
+      el(
+        "div",
+        { className: "row" },
+        button(t.link.renew, "link", () => link(error)),
+        button(t.link.cancel, "link", cancel),
+      ),
+    ),
+  );
 }
 
 function expired() {
@@ -100,7 +148,13 @@ function expired() {
   show(
     heading(t.link.title),
     paragraph(t.link.expired, "center"),
-    el("div", { className: "group push" }, error, button(t.link.renew, "", () => link(error))),
+    el(
+      "div",
+      { className: "group push" },
+      error,
+      button(t.link.renew, "", () => link(error)),
+      button(t.link.cancel, "link", cancel),
+    ),
   );
 }
 
@@ -155,13 +209,14 @@ function settings() {
       "div",
       { className: "center" },
       paragraph(t.settings.version(status.version), "note"),
-      button(t.settings.privacy, "link", () => invoke("open_page", { page: "privacy" })),
+      privacyLink(t.settings.privacy, error),
     ),
   );
 }
 
 await listen("link", ({ payload }) => {
-  if (payload.result === "linked") done(payload.name, payload.equipped);
+  if (payload.result === "renewed") waiting(payload, { renewed: true });
+  else if (payload.result === "linked") done(payload.name, payload.equipped);
   else expired();
 });
 
@@ -173,6 +228,7 @@ window.addEventListener("focus", async () => {
   if (changed && status.setupDone) (status.activity === "notLinked" ? welcome : settings)();
 });
 
-if (status.activity === "notLinked") welcome();
+if (status.pendingLink) waiting(status.pendingLink);
+else if (status.activity === "notLinked") welcome();
 else if (status.setupDone) settings();
 else done(status.accountName, []);

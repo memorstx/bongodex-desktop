@@ -5,6 +5,7 @@ fn main() {
         "begin",
         "start_link",
         "open_link_page",
+        "cancel_link",
         "open_page",
         "finish_setup",
         "unlink",
