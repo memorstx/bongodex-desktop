@@ -38,16 +38,15 @@ fn is_unattended(app: &AppHandle) -> bool {
 
 async fn update(app: &AppHandle) -> tauri_plugin_updater::Result<()> {
     let exiting = app.clone();
-    let updater = app
-        .updater_builder()
-        .on_before_exit(move || {
-            exiting.state::<App>().engine.save();
-            exiting.cleanup_before_exit();
-        })
-        // The installer passes this to the app when it opens it again.
-        .installer_arg(BACKGROUND_FLAG)
-        .build()?;
-    let Some(update) = updater.check().await? else { return Ok(()) };
+    let mut updater = app.updater_builder().on_before_exit(move || {
+        exiting.state::<App>().engine.save();
+        exiting.cleanup_before_exit();
+    });
+    // The installer opens the app again with its current arguments and this one.
+    if !std::env::args().any(|argument| argument == BACKGROUND_FLAG) {
+        updater = updater.installer_arg(BACKGROUND_FLAG);
+    }
+    let Some(update) = updater.build()?.check().await? else { return Ok(()) };
     let installer = update.download(|_, _| {}, || {}).await?;
     let now = chrono::Utc::now().timestamp();
     if is_unattended(app) && app.state::<App>().engine.claim_update(&update.version, now) {
