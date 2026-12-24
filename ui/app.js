@@ -17,7 +17,13 @@ function el(tag, props = {}, ...children) {
 }
 
 function show(...children) {
-  view.replaceChildren(el("img", { className: "logo", src: "logo.svg", alt: "bongodex" }), ...children.filter((child) => child !== null));
+  const brand = el(
+    "div",
+    { className: "brand" },
+    el("img", { src: "logo.svg", alt: "bongodex" }),
+    el("span", { className: "product" }, t.product),
+  );
+  view.replaceChildren(brand, ...children.filter((child) => child !== null));
   view.scrollTop = 0;
 }
 
@@ -46,13 +52,6 @@ function button(label, className, action) {
   return node;
 }
 
-function toggle(label, checked, onChange = () => {}) {
-  const input = el("input", { type: "checkbox", checked });
-  input.setAttribute("role", "switch");
-  input.addEventListener("change", () => onChange(input));
-  return { row: el("label", { className: "toggle" }, label, input), input };
-}
-
 function welcome() {
   const error = errorLine();
   show(
@@ -62,37 +61,16 @@ function welcome() {
       "div",
       { className: "group push" },
       error,
+      paragraph(t.welcome.note, "note center"),
       button(t.welcome.start, "", async () => {
         try {
           ({ beta } = await invoke("begin"));
-          records();
+          await link(error);
         } catch (code) {
           fail(error, code);
         }
       }),
-      paragraph(t.welcome.note, "note center"),
-    ),
-  );
-}
-
-function records() {
-  const error = errorLine();
-  show(
-    heading(t.records.title),
-    el("ul", {}, ...t.records.items.map(([name, detail]) => el("li", {}, el("strong", {}, name), ` ${detail}`))),
-    el(
-      "div",
-      { className: "group" },
-      paragraph(t.records.never, "note"),
-      paragraph(t.records.why, "note"),
-      beta ? paragraph(t.records.beta, "note") : null,
-    ),
-    el(
-      "div",
-      { className: "group push" },
-      error,
-      button(t.records.accept, "", () => link(error)),
-      button(t.records.more, "link", () => invoke("open_page", { page: "privacy" })),
+      button(t.welcome.more, "link", () => invoke("open_page", { page: "privacy" })),
     ),
   );
 }
@@ -105,7 +83,12 @@ async function link(error) {
       paragraph(t.link.body, "center"),
       paragraph(userCode, "code center"),
       paragraph(t.link.waiting, "note center"),
-      el("div", { className: "group push" }, button(t.link.again, "secondary", () => invoke("open_link_page"))),
+      el(
+        "div",
+        { className: "group push" },
+        beta ? paragraph(t.link.beta, "note center") : null,
+        button(t.link.again, "secondary", () => invoke("open_link_page")),
+      ),
     );
   } catch (code) {
     fail(error, code);
@@ -122,8 +105,6 @@ function expired() {
 }
 
 function done(name, equipped) {
-  const error = errorLine();
-  const autostart = toggle(t.done.autostart, true);
   show(
     heading(t.done.title(name)),
     paragraph(equipped.length ? t.done.found : t.done.missing, "center"),
@@ -144,63 +125,32 @@ function done(name, equipped) {
     el(
       "div",
       { className: "group push" },
-      autostart.row,
       paragraph(t.done.tray, "note center"),
-      error,
-      button(t.done.finish, "", async () => {
-        try {
-          await invoke("finish_setup", { autostart: autostart.input.checked });
-        } catch (code) {
-          // Setup can still finish without starting automatically.
-          autostart.input.checked = false;
-          fail(error, code);
-        }
-      }),
+      button(t.done.finish, "", () => invoke("finish_setup")),
     ),
   );
 }
 
 function settings() {
   const error = errorLine();
-  const autostart = toggle(t.settings.autostart, status.autostart, async (input) => {
-    try {
-      await invoke("set_autostart", { enabled: input.checked });
-    } catch (code) {
-      input.checked = !input.checked;
-      fail(error, code);
-    }
-  });
-  const recording = toggle(t.settings.recording, !status.paused, (input) =>
-    invoke("set_paused", { paused: !input.checked }),
-  );
-  const disconnect = async (deleteData) => {
-    try {
-      await invoke("unlink", { deleteData });
-      status = await invoke("status");
-      welcome();
-    } catch (code) {
-      fail(error, code);
-    }
-  };
-  const actions = el("div", { className: "group push" });
-  const showActions = () =>
-    actions.replaceChildren(
-      button(t.settings.unlink, "secondary", () => disconnect(false)),
-      button(t.settings.remove, "secondary", confirmRemoval),
-    );
-  const confirmRemoval = () =>
-    actions.replaceChildren(
-      paragraph(t.settings.confirm, "note center"),
-      button(t.settings.confirmYes, "danger", () => disconnect(true)),
-      button(t.settings.cancel, "secondary", showActions),
-    );
-  showActions();
   show(
-    heading(t.settings.title),
-    paragraph(t.settings.connected(status.accountName), "center"),
-    el("div", { className: "group" }, recording.row, autostart.row),
-    error,
-    actions,
+    heading(t.settings.connected(status.accountName)),
+    paragraph(t.settings.body, "center"),
+    el(
+      "div",
+      { className: "group push" },
+      error,
+      button(t.settings.unlink, "secondary", async () => {
+        try {
+          await invoke("unlink");
+          status = await invoke("status");
+          welcome();
+        } catch (code) {
+          fail(error, code);
+        }
+      }),
+      paragraph(t.settings.hint, "note center"),
+    ),
     el(
       "div",
       { className: "center" },
@@ -215,10 +165,10 @@ await listen("link", ({ payload }) => {
   else expired();
 });
 
-// The tray menu can change these while the window is in the background.
+// The website can disconnect the account while the window is in the background.
 window.addEventListener("focus", async () => {
   const latest = await invoke("status");
-  const changed = latest.activity !== status.activity || latest.paused !== status.paused;
+  const changed = latest.activity !== status.activity;
   status = latest;
   if (changed && status.setupDone) (status.activity === "notLinked" ? welcome : settings)();
 });

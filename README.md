@@ -1,4 +1,4 @@
-# bongodex Desktop
+# bongodex | desktop
 
 Optional companion app for [bongodex](https://bongodex.com), the collection tracker for Bongo Cat.
 It connects the game on your PC with your bongodex account. Windows only for now.
@@ -36,8 +36,8 @@ The installation ID, platform and version are also sent when you press "Get star
 We use this data to improve your experience and to create statistics and personalized content in
 bongodex. Read the [privacy notice](https://bongodex.com/privacy/desktop?lang=en).
 
-You can pause it, disconnect it or delete your data from the app's settings or from
-[bongodex.com/desktop](https://bongodex.com/desktop). Until it is sent, the data stays in
+You can disconnect the app from its settings. To also delete what it sent, go to
+[bongodex.com/desktop](https://bongodex.com/desktop): your Bongo Cat items and your bongodex account stay the same. Until it is sent, the data stays in
 `%LOCALAPPDATA%\com.bongodex.desktop`.
 
 ## Structure
@@ -45,6 +45,11 @@ You can pause it, disconnect it or delete your data from the app's settings or f
 - `core`: reads the game, adds up time and talks to bongodex. No window code.
 - `app`: the window, the icon next to the clock and startup, with [Tauri](https://tauri.app).
 - `ui`: the window's pages, in plain HTML, CSS and JavaScript.
+
+## Languages
+
+The app is in English for now. To add a language, translate the copy in [`ui/text.js`](ui/text.js) and list it in
+[`app/src/text.rs`](app/src/text.rs). The app follows the system's language when it is available.
 
 ## Development
 

@@ -1,39 +1,37 @@
 //! Copy for the menu next to the clock. The window keeps its own in `ui/text.js`.
+//!
+//! To add a language, list it in `LANGUAGES`, translate `ui/text.js` and match on `language()` here.
 
 use bongodex_core::engine::Activity;
 
-pub fn language() -> &'static str {
-    match sys_locale::get_locale() {
-        Some(locale) if locale.to_lowercase().starts_with("es") => "es",
-        _ => "en",
-    }
-}
+pub const NAME: &str = "bongodex | desktop";
 
-fn pick(en: &'static str, es: &'static str) -> &'static str {
-    if language() == "es" { es } else { en }
+/// The first one is the default.
+const LANGUAGES: [&str; 1] = ["en"];
+
+/// The system's language when the app has it, or the default.
+pub fn language() -> &'static str {
+    let system = sys_locale::get_locale().unwrap_or_default().to_lowercase();
+    let code = system.split(['-', '_']).next().unwrap_or_default();
+    LANGUAGES.into_iter().find(|language| *language == code).unwrap_or(LANGUAGES[0])
 }
 
 pub fn activity(activity: Activity) -> &'static str {
     match activity {
-        Activity::NotLinked => pick("Not connected", "Sin conectar"),
-        Activity::Paused => pick("Paused", "En pausa"),
-        Activity::WaitingForGame => pick("Waiting for Bongo Cat", "Esperando a Bongo Cat"),
-        Activity::Recording => pick("Recording", "Registrando"),
+        Activity::NotLinked => "Not connected",
+        Activity::WaitingForGame => "Waiting for Bongo Cat",
+        Activity::Recording => "Connected to Bongo Cat",
     }
 }
 
-pub fn pause(paused: bool) -> &'static str {
-    if paused { pick("Resume", "Reanudar") } else { pick("Pause", "Pausar") }
-}
-
 pub fn settings() -> &'static str {
-    pick("Settings", "Ajustes")
+    "Settings"
 }
 
 pub fn open_bongodex() -> &'static str {
-    pick("Open bongodex.com", "Abrir bongodex.com")
+    "Open bongodex.com"
 }
 
 pub fn quit() -> &'static str {
-    pick("Quit", "Salir")
+    "Quit"
 }

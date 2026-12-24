@@ -20,7 +20,7 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["English", "SpanishInternational"],
+        "languages": ["English"],
         "displayLanguageSelector": false
       }
     }

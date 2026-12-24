@@ -11,8 +11,6 @@
     "allow-open-link-page",
     "allow-open-page",
     "allow-finish-setup",
-    "allow-set-paused",
-    "allow-set-autostart",
     "allow-unlink"
   ]
 }

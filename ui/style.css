@@ -48,10 +48,24 @@ main {
   outline: none;
 }
 
-.logo {
-  align-self: center;
-  width: 152px;
+.brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.brand img {
+  width: 136px;
   filter: brightness(0) invert(1);
+}
+
+.product {
+  padding-left: 12px;
+  border-left: 1px solid var(--border-strong);
+  color: var(--text-soft);
+  font-size: 18px;
+  line-height: 24px;
 }
 
 .center {
@@ -71,13 +85,8 @@ h1 {
   text-wrap: balance;
 }
 
-p,
-ul {
+p {
   margin: 0;
-}
-
-p,
-li {
   color: var(--text-soft);
 }
 
@@ -93,20 +102,6 @@ li {
 .error {
   color: var(--danger);
   font-size: 14px;
-}
-
-ul {
-  display: grid;
-  gap: 8px;
-  padding: 16px 16px 16px 34px;
-  border-radius: 24px;
-  background: var(--surface);
-  font-size: 14px;
-}
-
-li strong {
-  color: var(--text);
-  font-weight: 600;
 }
 
 .code {
@@ -183,12 +178,6 @@ button.secondary:hover {
   background: #3d3d3d;
 }
 
-button.danger {
-  background: #8a3f5a;
-  box-shadow: none;
-  color: var(--text);
-}
-
 button.link {
   min-height: 32px;
   padding: 0 8px;
@@ -210,55 +199,9 @@ button:disabled {
   cursor: default;
 }
 
-button:focus-visible,
-input:focus-visible {
+button:focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 2px;
-}
-
-.toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 56px;
-  padding: 8px 16px;
-  border-radius: 16px;
-  background: var(--surface);
-  font-size: 14px;
-}
-
-.toggle input {
-  position: relative;
-  flex: none;
-  width: 44px;
-  height: 26px;
-  margin: 0;
-  border-radius: 13px;
-  background: var(--border-strong);
-  appearance: none;
-  cursor: pointer;
-  transition: background-color 150ms;
-}
-
-.toggle input::before {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--text);
-  content: "";
-  transition: transform 150ms;
-}
-
-.toggle input:checked {
-  background: #72b78f;
-}
-
-.toggle input:checked::before {
-  transform: translateX(18px);
 }
 
 @media (prefers-reduced-motion: reduce) {

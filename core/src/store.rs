@@ -13,7 +13,6 @@ pub struct Store {
     pub token: Option<String>,
     pub account_name: Option<String>,
     pub setup_done: bool,
-    pub paused: bool,
     pub sync_every_minutes: u32,
     /// Seconds since 1970, UTC.
     pub last_sync_at: i64,
@@ -28,7 +27,6 @@ impl Default for Store {
             token: None,
             account_name: None,
             setup_done: false,
-            paused: false,
             sync_every_minutes: DEFAULT_SYNC_MINUTES,
             last_sync_at: 0,
             days: Days::new(),
@@ -82,13 +80,13 @@ mod tests {
         let folder = std::env::temp_dir().join(random_uuid());
         let path = folder.join("state.json");
         let mut store = Store::load(&path);
-        store.paused = true;
+        store.setup_done = true;
         store.save(&path).unwrap();
         let loaded = Store::load(&path);
-        assert!(loaded.paused);
+        assert!(loaded.setup_done);
         assert_eq!(loaded.installation_id, store.installation_id);
         fs::write(&path, "{").unwrap();
-        assert!(!Store::load(&path).paused);
+        assert!(!Store::load(&path).setup_done);
         fs::remove_dir_all(folder).unwrap();
     }
 }

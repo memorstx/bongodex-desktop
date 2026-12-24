@@ -67,7 +67,7 @@ fn links_records_sends_and_disconnects() {
 
     let reopened = open();
     assert!(reopened.status().account_name.is_some());
-    reopened.unlink(env::var("BONGODEX_TEST_KEEP").is_err()).unwrap();
+    reopened.unlink().unwrap();
     assert_eq!(reopened.status().activity, Activity::NotLinked);
     assert_eq!(engine.sync(0).unwrap_err(), ApiError::NotLinked);
     assert_eq!(engine.status().activity, Activity::NotLinked);

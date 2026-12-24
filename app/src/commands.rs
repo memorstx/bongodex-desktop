@@ -30,16 +30,14 @@ fn code(error: ApiError) -> &'static str {
 pub struct WindowStatus {
     #[serde(flatten)]
     status: Status,
-    autostart: bool,
     language: &'static str,
     version: &'static str,
 }
 
 #[tauri::command]
-pub fn status(app: AppHandle, state: State<App>) -> WindowStatus {
+pub fn status(state: State<App>) -> WindowStatus {
     WindowStatus {
         status: state.engine.status(),
-        autostart: app.autolaunch().is_enabled().unwrap_or(false),
         language: text::language(),
         version: bongodex_core::api::APP_VERSION,
     }
@@ -118,36 +116,18 @@ pub fn open_page(app: AppHandle, page: &str) -> Result<()> {
 }
 
 #[tauri::command]
-pub fn finish_setup(app: AppHandle, state: State<App>, autostart: bool) -> Result<()> {
-    set_autostart(app.clone(), autostart)?;
+pub fn finish_setup(app: AppHandle, state: State<App>) {
+    // The app still works when the system refuses this. It can be changed in the system's startup settings.
+    let _ = app.autolaunch().enable();
     state.engine.finish_setup();
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.close();
     }
-    Ok(())
-}
-
-#[tauri::command]
-pub fn set_paused(app: AppHandle, state: State<App>, paused: bool) {
-    state.engine.set_paused(paused);
-    tray::refresh(&app, &state.engine.status());
-}
-
-#[tauri::command]
-pub fn set_autostart(app: AppHandle, enabled: bool) -> Result<()> {
-    let launcher = app.autolaunch();
-    let current = launcher.is_enabled().unwrap_or(false);
-    match (current, enabled) {
-        (false, true) => launcher.enable(),
-        (true, false) => launcher.disable(),
-        _ => Ok(()),
-    }
-    .map_err(|_| "autostart")
 }
 
 #[tauri::command(async)]
-pub fn unlink(app: AppHandle, state: State<App>, delete_data: bool) -> Result<()> {
-    state.engine.unlink(delete_data).map_err(code)?;
+pub fn unlink(app: AppHandle, state: State<App>) -> Result<()> {
+    state.engine.unlink().map_err(code)?;
     tray::refresh(&app, &state.engine.status());
     Ok(())
 }

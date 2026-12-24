@@ -132,7 +132,7 @@ impl Api {
         self.post("sync", Some(token), request)
     }
 
-    pub fn unlink(&self, token: &str, delete_data: bool) -> Result<(), ApiError> {
-        self.post::<serde_json::Value>("unlink", Some(token), serde_json::json!({ "deleteData": delete_data })).map(drop)
+    pub fn unlink(&self, token: &str) -> Result<(), ApiError> {
+        self.post::<serde_json::Value>("unlink", Some(token), serde_json::json!({ "deleteData": false })).map(drop)
     }
 }

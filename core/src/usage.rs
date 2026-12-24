@@ -79,7 +79,7 @@ pub struct Reading<'a> {
 }
 
 impl Tracker {
-    /// Call when the game is closed or recording is paused.
+    /// Call when the game is closed or the account is disconnected.
     pub fn stop(&mut self) {
         *self = Self::default();
     }

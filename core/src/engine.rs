@@ -26,7 +26,6 @@ const MAX_STORED_DAYS: usize = 390;
 #[serde(rename_all = "camelCase")]
 pub enum Activity {
     NotLinked,
-    Paused,
     WaitingForGame,
     Recording,
 }
@@ -36,7 +35,6 @@ pub enum Activity {
 pub struct Status {
     pub activity: Activity,
     pub setup_done: bool,
-    pub paused: bool,
     pub account_name: Option<String>,
     pub game_found: bool,
 }
@@ -114,21 +112,15 @@ impl Engine {
         let recording = self.runtime().recording;
         let store = self.store();
         Status {
-            activity: match (&store.token, store.paused, recording) {
-                (None, ..) => Activity::NotLinked,
-                (_, true, _) => Activity::Paused,
-                (.., true) => Activity::Recording,
+            activity: match (&store.token, recording) {
+                (None, _) => Activity::NotLinked,
+                (_, true) => Activity::Recording,
                 _ => Activity::WaitingForGame,
             },
             setup_done: store.setup_done,
-            paused: store.paused,
             account_name: store.account_name.clone(),
             game_found: store.game.is_some(),
         }
-    }
-
-    pub fn set_paused(&self, paused: bool) {
-        self.update(|store| store.paused = paused);
     }
 
     pub fn finish_setup(&self) {
@@ -138,11 +130,8 @@ impl Engine {
     /// Records the time since the previous call. Runs every [`TICK`].
     pub fn tick(&self, now: Instant, clock: DateTime<Local>) {
         let elapsed = self.runtime().last_tick.replace(now).map_or(Duration::ZERO, |last| now - last);
-        let enabled = {
-            let store = self.store();
-            store.token.is_some() && !store.paused
-        };
-        let recording = enabled && self.platform.game_running();
+        let linked = self.store().token.is_some();
+        let recording = linked && self.platform.game_running();
         let was_recording = std::mem::replace(&mut self.runtime().recording, recording);
         if !recording {
             self.runtime().tracker.stop();
@@ -188,7 +177,7 @@ impl Engine {
         let now = now.timestamp();
         let due = {
             let store = self.store();
-            store.token.is_some() && !store.paused && is_due(now, store.last_sync_at, store.sync_every_minutes, self.jitter)
+            store.token.is_some() && is_due(now, store.last_sync_at, store.sync_every_minutes, self.jitter)
         };
         let retry_at = self.runtime().next_attempt_at;
         if due && now >= retry_at && self.sync(now).is_err() {
@@ -245,7 +234,6 @@ impl Engine {
             self.update(|store| {
                 store.token = Some(token.clone());
                 store.account_name = name.clone();
-                store.paused = false;
                 // Days recorded for another account must never reach this one.
                 store.days.clear();
             });
@@ -259,23 +247,20 @@ impl Engine {
         self.sync(Utc::now().timestamp())
     }
 
-    pub fn unlink(&self, delete_data: bool) -> Result<(), ApiError> {
+    /// Stops sending and clears this computer. What was already sent is managed on the website.
+    pub fn unlink(&self) -> Result<(), ApiError> {
         let _sending = self.sending.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let token = self.store().token.clone();
         if let Some(token) = token {
-            match self.api.unlink(&token, delete_data) {
-                Ok(()) => {}
-                // An already removed link still has to be deleted from the website.
-                Err(ApiError::NotLinked) if !delete_data => {}
+            match self.api.unlink(&token) {
+                Ok(()) | Err(ApiError::NotLinked) => {}
                 Err(error) => return Err(error),
             }
         }
         self.update(|store| {
             store.unlink();
             store.days.clear();
-            if delete_data {
-                store.game = None;
-            }
+            store.game = None;
         });
         self.runtime().tracker.stop();
         Ok(())

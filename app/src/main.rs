@@ -38,7 +38,7 @@ pub fn show_window(app: &AppHandle) {
         return;
     }
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-        .title("bongodex Desktop")
+        .title(text::NAME)
         .inner_size(440.0, 640.0)
         .resizable(false)
         .maximizable(false)
@@ -57,7 +57,7 @@ fn record_in_background(app: AppHandle, engine: Arc<Engine>) {
             engine.tick(Instant::now(), chrono::Local::now());
             engine.sync_if_due(chrono::Utc::now());
             let status = engine.status();
-            let current = (status.activity, status.paused);
+            let current = status.activity;
             if shown.replace(current) != Some(current) {
                 tray::refresh(&app, &status);
             }
@@ -78,8 +78,6 @@ fn main() {
             commands::open_link_page,
             commands::open_page,
             commands::finish_setup,
-            commands::set_paused,
-            commands::set_autostart,
             commands::unlink,
         ])
         .setup(|app| {

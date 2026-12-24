@@ -7,8 +7,6 @@ fn main() {
         "open_link_page",
         "open_page",
         "finish_setup",
-        "set_paused",
-        "set_autostart",
         "unlink",
     ])))
     .expect("the app configuration is valid");
