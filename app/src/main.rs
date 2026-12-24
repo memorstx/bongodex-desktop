@@ -4,6 +4,7 @@ mod browser;
 mod commands;
 mod text;
 mod tray;
+mod updates;
 
 use bongodex_core::{
     engine::{Engine, TICK},
@@ -25,7 +26,7 @@ const ORIGIN: &str = match option_env!("BONGODEX_ORIGIN") {
     Some(origin) => origin,
     None => "https://bongodex.com",
 };
-const BACKGROUND_FLAG: &str = "--background";
+pub const BACKGROUND_FLAG: &str = "--background";
 
 pub struct App {
     pub engine: Arc<Engine>,
@@ -76,6 +77,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![BACKGROUND_FLAG])))
         .invoke_handler(tauri::generate_handler![
             commands::status,
@@ -102,6 +104,7 @@ fn main() {
                 show_window(app.handle());
             }
             record_in_background(app.handle().clone(), engine);
+            updates::keep_current(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())

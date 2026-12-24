@@ -1,3 +1,7 @@
 /target
 /app/gen
 node_modules
+
+# Signing keys
+*.key
+*.key.pub

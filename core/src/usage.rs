@@ -8,10 +8,19 @@ pub const IDLE_AFTER: Duration = Duration::from_secs(5 * 60);
 /// Longer gaps between readings mean that the computer was asleep, so they are not counted.
 const MAX_STEP: Duration = Duration::from_secs(30);
 const MAX_SETS: usize = 300;
+const MAX_EMOTES: usize = 300;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct SetUsage {
     pub items: Vec<u32>,
+    pub active: u32,
+    pub idle: u32,
+}
+
+/// Several emojis are equipped at once, and each one counts the whole time.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct EmoteUsage {
+    pub item: u32,
     pub active: u32,
     pub idle: u32,
 }
@@ -23,6 +32,9 @@ pub struct Day {
     pub active_seconds: u32,
     pub idle_seconds: u32,
     pub sets: Vec<SetUsage>,
+    /// Missing in days recorded before 0.1.3.
+    #[serde(default)]
+    pub emotes: Vec<EmoteUsage>,
 }
 
 pub type Days = BTreeMap<String, Day>;
@@ -39,15 +51,27 @@ impl Day {
         self.sets.last_mut()
     }
 
-    fn add(&mut self, items: &[u32], seconds: u32, idle: bool) {
+    fn emotes<'a>(&'a mut self, equipped: &'a [u32]) -> impl Iterator<Item = &'a mut EmoteUsage> {
+        for &item in equipped {
+            if self.emotes.len() < MAX_EMOTES && self.emotes.iter().all(|emote| emote.item != item) {
+                self.emotes.push(EmoteUsage { item, ..EmoteUsage::default() });
+            }
+        }
+        self.emotes.iter_mut().filter(|emote| equipped.contains(&emote.item))
+    }
+
+    fn add(&mut self, items: &[u32], emotes: &[u32], seconds: u32, idle: bool) {
         *(if idle { &mut self.idle_seconds } else { &mut self.active_seconds }) += seconds;
         if let Some(set) = self.set(items) {
             *(if idle { &mut set.idle } else { &mut set.active }) += seconds;
         }
+        for emote in self.emotes(emotes) {
+            *(if idle { &mut emote.idle } else { &mut emote.active }) += seconds;
+        }
     }
 
     /// The first minutes away were counted as active until the limit was reached.
-    fn move_to_idle(&mut self, items: &[u32], seconds: u32) {
+    fn move_to_idle(&mut self, items: &[u32], emotes: &[u32], seconds: u32) {
         let seconds = match self.set(items) {
             Some(set) => {
                 let moved = seconds.min(set.active);
@@ -59,6 +83,11 @@ impl Day {
         };
         self.active_seconds -= seconds;
         self.idle_seconds += seconds;
+        for emote in self.emotes(emotes) {
+            let moved = seconds.min(emote.active);
+            emote.active -= moved;
+            emote.idle += moved;
+        }
     }
 }
 
@@ -76,6 +105,7 @@ pub struct Reading<'a> {
     pub elapsed: Duration,
     pub idle_for: Duration,
     pub items: &'a [u32],
+    pub emotes: &'a [u32],
 }
 
 impl Tracker {
@@ -99,11 +129,11 @@ impl Tracker {
         if away && !self.away {
             // This reading's own seconds are added below.
             let before = reading.idle_for.saturating_sub(reading.elapsed).min(IDLE_AFTER);
-            day.move_to_idle(reading.items, self.active_run.min(before.as_secs() as u32));
+            day.move_to_idle(reading.items, reading.emotes, self.active_run.min(before.as_secs() as u32));
         }
         self.active_run = if away { 0 } else { self.active_run.saturating_add(seconds) };
         self.away = away;
-        day.add(reading.items, seconds, away);
+        day.add(reading.items, reading.emotes, seconds, away);
     }
 }
 
@@ -119,6 +149,7 @@ mod tests {
                 elapsed: Duration::from_secs(5),
                 idle_for: Duration::from_secs(idle_from.map_or(0, |start| start + second)),
                 items,
+                emotes: &[494, 526],
             });
         }
     }
@@ -142,6 +173,8 @@ mod tests {
         assert_eq!(day.active_seconds + day.idle_seconds, 1200);
         assert!((600..=605).contains(&day.active_seconds), "{day:?}");
         assert_eq!((day.sets[0].active, day.sets[0].idle), (day.active_seconds, day.idle_seconds));
+        assert_eq!(day.emotes.iter().map(|emote| emote.item).collect::<Vec<_>>(), [494, 526]);
+        assert!(day.emotes.iter().all(|emote| (emote.active, emote.idle) == (day.active_seconds, day.idle_seconds)));
     }
 
     #[test]
@@ -156,7 +189,7 @@ mod tests {
         let (mut tracker, mut days) = (Tracker::default(), Days::new());
         run(&mut tracker, &mut days, "a", &[1], 10, None);
         tracker.record(&mut days, Reading {
-            day: "a", time_zone: "UTC", elapsed: Duration::from_secs(3600), idle_for: Duration::ZERO, items: &[1],
+            day: "a", time_zone: "UTC", elapsed: Duration::from_secs(3600), idle_for: Duration::ZERO, items: &[1], emotes: &[],
         });
         run(&mut tracker, &mut days, "b", &[1], 10, None);
         assert_eq!((days["a"].active_seconds, days["b"].active_seconds), (10, 10));

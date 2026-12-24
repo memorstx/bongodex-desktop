@@ -1,0 +1,84 @@
+name: Update test
+
+# Installs the app on Windows, publishes a newer one on this machine and waits for the app to replace itself.
+on:
+  push:
+    branches: [main]
+    paths:
+      - app/src/updates.rs
+      - app/src/main.rs
+      - app/tauri.conf.json
+      - app/Cargo.toml
+      - .github/scripts/**
+      - .github/workflows/update-test.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-test
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: windows-${{ hashFiles('Cargo.lock') }}
+          restore-keys: windows-
+      - name: Build the installed version and a newer one with a throwaway key
+        working-directory: app
+        run: |
+          tauri="npx --yes @tauri-apps/cli@2.13.1"
+          $tauri signer generate --ci -p "" -w "$RUNNER_TEMP/test.key" > /dev/null
+          export TAURI_SIGNING_PRIVATE_KEY="$(cat "$RUNNER_TEMP/test.key")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
+          # Nothing in this test reaches the real website.
+          export BONGODEX_ORIGIN=http://127.0.0.1:9
+          for version in 0.0.1 0.0.2; do
+            node -e '
+              const [version, pubkey] = process.argv.slice(1);
+              const updater = { pubkey, endpoints: ["http://127.0.0.1:8123/latest.json"], dangerousInsecureTransportProtocol: true };
+              console.log(JSON.stringify({ version, bundle: { createUpdaterArtifacts: true }, plugins: { updater } }));
+            ' "$version" "$(cat "$RUNNER_TEMP/test.key.pub")" > "$RUNNER_TEMP/test.conf.json"
+            $tauri build --bundles nsis --config "$RUNNER_TEMP/test.conf.json"
+          done
+          mkdir ../served
+          cp "../target/release/bundle/nsis/bongodex Desktop_0.0.2_x64-setup.exe" ../served/new.exe
+          cp "../target/release/bundle/nsis/bongodex Desktop_0.0.2_x64-setup.exe.sig" ../served/new.exe.sig
+          cd ../served
+          node ../.github/scripts/update-manifest.mjs new.exe http://127.0.0.1:8123/new.exe "$RUNNER_TEMP/test.conf.json" 0.0.2
+      - name: Install the old one, open it and wait
+        shell: pwsh
+        run: |
+          $data = "$env:LOCALAPPDATA\com.bongodex.desktop"
+          New-Item -ItemType Directory -Force $data | Out-Null
+          '{"installationId":"00000000-0000-4000-8000-000000000000","setupDone":true}' | Set-Content "$data\state.json" -Encoding ascii
+          Start-Process "target\release\bundle\nsis\bongodex Desktop_0.0.1_x64-setup.exe" -ArgumentList "/S" -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\bongodex Desktop\*.exe" | Where-Object Name -NotLike "unins*" | Select-Object -First 1
+          "Installed $($exe.VersionInfo.ProductVersion)"
+          Start-Process python -ArgumentList "-m", "http.server", "8123", "--bind", "127.0.0.1", "--directory", "served"
+          Start-Process $exe.FullName -ArgumentList "--background"
+          $name = $exe.BaseName
+          foreach ($i in 1..36) {
+            Start-Sleep 5
+            $version = (Get-Item $exe.FullName -ErrorAction SilentlyContinue).VersionInfo.ProductVersion
+            $running = Get-CimInstance Win32_Process -Filter "Name = '$name.exe'"
+            if ($version -like "0.0.2*" -and $running) { break }
+          }
+          Start-Sleep 5
+          $running = Get-CimInstance Win32_Process -Filter "Name = '$name.exe'"
+          "Now $version, running: $($running.CommandLine)"
+          Get-Content "$data\state.json"
+          if ($version -notlike "0.0.2*") { throw "The app did not update." }
+          if ($running.CommandLine -notlike "*--background*") { throw "The app did not come back in the background." }
+          if (-not (Get-Content "$data\state.json" -Raw).Contains('"setupDone":true')) { throw "The settings were lost." }

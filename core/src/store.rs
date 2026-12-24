@@ -18,6 +18,14 @@ pub struct Store {
     pub last_sync_at: i64,
     pub days: Days,
     pub game: Option<GameState>,
+    pub update_attempt: Option<UpdateAttempt>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct UpdateAttempt {
+    pub version: String,
+    /// Seconds since 1970, UTC.
+    pub at: i64,
 }
 
 impl Default for Store {
@@ -31,6 +39,7 @@ impl Default for Store {
             last_sync_at: 0,
             days: Days::new(),
             game: None,
+            update_attempt: None,
         }
     }
 }
@@ -85,6 +94,9 @@ mod tests {
         let loaded = Store::load(&path);
         assert!(loaded.setup_done);
         assert_eq!(loaded.installation_id, store.installation_id);
+        // Written by 0.1.2.
+        fs::write(&path, r#"{"token":"t","days":{"2026-12-24":{"timeZone":"UTC","activeSeconds":5,"idleSeconds":0,"sets":[]}}}"#).unwrap();
+        assert_eq!(Store::load(&path).token.as_deref(), Some("t"));
         fs::write(&path, "{").unwrap();
         assert!(!Store::load(&path).setup_done);
         fs::remove_dir_all(folder).unwrap();

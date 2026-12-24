@@ -23,20 +23,21 @@ bongodex account needs an invitation to connect.
 | Whether you are at the computer | the time since the last input, as reported by Windows |
 
 With that, it adds up how long the game is open, how long you are active or away
-(5 minutes without input), and how long you wear each set.
+(5 minutes without input), how long you wear each set and how long
+each emoji is equipped.
 
 It never reads which keys you press, your screen, your files, or any other value of the game's
 settings, such as lobbies or other players.
 
 ## What it sends
 
-Only to `https://bongodex.com`, and only after you connect your account:
+Your data goes only to `https://bongodex.com`, and only after you connect your account:
 
 - the data above, added up by day, with your time zone
 - a random installation ID, the platform, the app version and an error code if the settings can't be read
 
 The installation ID, platform and version are also sent when you press "Get started", before you connect.
-[`core/src/api.rs`](core/src/api.rs) contains every request the app makes.
+[`core/src/api.rs`](core/src/api.rs) contains every request the app makes to bongodex.
 
 We use this data to improve your experience and to create statistics and personalized content in
 bongodex. Read the [privacy notice](https://bongodex.com/privacy/desktop?lang=en).
@@ -44,6 +45,12 @@ bongodex. Read the [privacy notice](https://bongodex.com/privacy/desktop?lang=en
 You can disconnect the app from its settings. To also delete what it sent, go to
 [bongodex.com/desktop](https://bongodex.com/desktop): your Bongo Cat items and your bongodex account stay the same. Until it is sent, the data stays in
 `%LOCALAPPDATA%\com.bongodex.desktop`.
+
+## Updates
+
+From version 0.1.3, the app looks for new versions in this repository's releases a few times a day and installs them
+while its window is closed. GitHub receives your IP address, as with any download, but none of the data above. The app
+rejects any update that isn't signed with the bongodex key. See [`app/src/updates.rs`](app/src/updates.rs).
 
 ## Structure
 
@@ -65,5 +72,9 @@ cargo test                                        # core tests
 cd app && npx @tauri-apps/cli@2.13.1 dev          # run the app
 cd app && npx @tauri-apps/cli@2.13.1 build        # create the installer
 ```
+
+To publish a version, raise it in `Cargo.toml`, push it to `main` and run the **Release** workflow. It needs the private
+signing key in the `TAURI_SIGNING_PRIVATE_KEY` secret. Never commit that key: installed copies only accept updates
+signed with it.
 
 Set `BONGODEX_ORIGIN` when compiling to use another server.

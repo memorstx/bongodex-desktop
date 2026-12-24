@@ -4,7 +4,7 @@ use crate::{
     api::{Api, ApiError, EquippedItem, Installation, LinkPoll, LinkStart, Registration, SyncDay, SyncRequest, APP_VERSION, PLATFORM},
     game,
     platform::Platform,
-    store::Store,
+    store::{Store, UpdateAttempt},
     usage::{Reading, Tracker},
 };
 use chrono::{DateTime, Local, Utc};
@@ -19,6 +19,8 @@ pub const TICK: Duration = Duration::from_secs(5);
 const SAVE_EVERY: Duration = Duration::from_secs(60);
 const RETRY_AFTER_SECONDS: i64 = 15 * 60;
 const HOUR: i64 = 60 * 60;
+/// An update that did not work must not restart the app over and over.
+const RETRY_UPDATE_AFTER_SECONDS: i64 = 24 * HOUR;
 const MAX_DAYS_PER_SYNC: usize = 62;
 const MAX_STORED_DAYS: usize = 390;
 
@@ -127,6 +129,16 @@ impl Engine {
         self.update(|store| store.setup_done = true);
     }
 
+    /// Whether this version can be installed now. The attempt is saved before the app closes.
+    pub fn claim_update(&self, version: &str, now: i64) -> bool {
+        let tried = self.store().update_attempt.clone();
+        if tried.is_some_and(|last| last.version == version && now - last.at < RETRY_UPDATE_AFTER_SECONDS) {
+            return false;
+        }
+        self.update(|store| store.update_attempt = Some(UpdateAttempt { version: version.into(), at: now }));
+        true
+    }
+
     /// Records the time since the previous call. Runs every [`TICK`].
     pub fn tick(&self, now: Instant, clock: DateTime<Local>) {
         let elapsed = self.runtime().last_tick.replace(now).map_or(Duration::ZERO, |last| now - last);
@@ -138,7 +150,7 @@ impl Engine {
         } else {
             self.read_game();
             let mut store = self.store();
-            let items = store.game.as_ref().map(|state| state.equipped.clone()).unwrap_or_default();
+            let (items, emotes) = store.game.as_ref().map(|state| (state.equipped.clone(), state.emotes.clone())).unwrap_or_default();
             self.runtime().tracker.record(&mut store.days, Reading {
                 day: &clock.format("%Y-%m-%d").to_string(),
                 time_zone: &iana_time_zone::get_timezone().unwrap_or_else(|_| "UTC".into()),
@@ -146,6 +158,7 @@ impl Engine {
                 elapsed: if was_recording { elapsed } else { Duration::ZERO },
                 idle_for: self.platform.idle_for(),
                 items: &items,
+                emotes: &emotes,
             });
             while store.days.len() > MAX_STORED_DAYS {
                 store.days.pop_first();
@@ -280,5 +293,16 @@ mod tests {
         assert!(!is_due(hour + 60, hour - HOUR, 1440, 30));
         assert!(!is_due(hour + 1800, hour - 24 * HOUR, 1440, 30));
         assert!(is_due(hour + 1800, hour - 48 * HOUR, 1440, 30), "late computers do not wait");
+    }
+
+    #[test]
+    fn a_failed_update_waits_a_day() {
+        let path = std::env::temp_dir().join(format!("bongodex-update-{}.json", std::process::id()));
+        let engine = Engine::new("http://localhost", Box::new(crate::platform::System), path.clone());
+        assert!(engine.claim_update("0.2.0", 1000));
+        assert!(!engine.claim_update("0.2.0", 1000 + HOUR));
+        assert!(engine.claim_update("0.2.1", 1000 + HOUR), "a newer version does not wait");
+        assert!(engine.claim_update("0.2.1", 1000 + 25 * HOUR));
+        std::fs::remove_file(path).unwrap();
     }
 }
