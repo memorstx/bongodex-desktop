@@ -37,6 +37,10 @@ jobs:
             echo "::error::Add the TAURI_SIGNING_PRIVATE_KEY secret in Settings > Secrets and variables > Actions."
             exit 1
           fi
+          if ! printf %s "$KEY" | base64 -d 2> /dev/null | head -n 1 | grep -q "secret key"; then
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY does not hold a private key. Paste the content of bongodex.key, not bongodex.key.pub."
+            exit 1
+          fi
       - uses: actions/cache@v4
         with:
           path: |
