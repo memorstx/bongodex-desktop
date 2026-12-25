@@ -183,11 +183,16 @@ impl Engine {
     pub fn tick(&self, now: Instant, clock: DateTime<Local>) {
         let elapsed = self.runtime().last_tick.replace(now).map_or(Duration::ZERO, |last| now - last);
         let steam = self.platform.steam_account();
-        let ready = {
+        let (linked, own) = {
             let account = &self.store().account;
-            account.token.is_some() && !account.is_other_than(steam)
+            (account.token.is_some(), account.steam_account)
         };
-        let recording = ready && self.platform.game_running();
+        let playing = linked && self.platform.game_running();
+        // Time counts only when it surely belongs to the connected account.
+        let recording = playing && own.is_some() && own == steam;
+        if playing && steam.is_none() {
+            self.runtime().error_code = Some("steam_account_unknown");
+        }
         let was_recording = std::mem::replace(&mut self.runtime().recording, recording);
         if !recording {
             self.runtime().tracker.stop();
@@ -409,9 +414,15 @@ mod tests {
 
         *steam.0.lock().unwrap() = None;
         assert!(!engine.follow_steam(), "Steam closes while it changes accounts");
-        *steam.0.lock().unwrap() = Some(1);
-        assert!(engine.follow_steam());
+        engine.update(|store| assert!(store.follow(1)));
         play(7, 8);
+        assert_eq!(recorded(), 10, "nothing counts while the Steam account is unknown");
+        engine.update(|store| store.account.steam_account = None);
+        *steam.0.lock().unwrap() = Some(1);
+        play(9, 10);
+        assert_eq!(recorded(), 10, "nothing counts until bongodex says which account is connected");
+        engine.update(|store| store.account.steam_account = Some(1));
+        play(11, 12);
         assert_eq!((engine.status().activity, recorded()), (Activity::Recording, 15));
         std::fs::remove_file(path).unwrap();
     }

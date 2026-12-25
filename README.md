@@ -35,6 +35,7 @@ settings, such as lobbies or other players.
 
 Each Steam account connects to its own bongodex account. When Steam changes to an account that isn't connected, the app
 pauses and offers to connect it. When you go back, the first one continues on its own. The Steam ID in use never leaves your PC.
+If the app can't tell which Steam account is in use, it doesn't record.
 
 ## What it sends
 
@@ -57,7 +58,7 @@ You can disconnect the app from its settings. To also delete what it sent, go to
 
 ## Updates
 
-From version 0.1.3, the app looks for new versions in this repository's releases a few times a day and installs them
+From version 0.1.3, the app looks for new versions in this repository's releases when it starts and every hour, and installs them
 while its window is closed. GitHub receives your IP address, as with any download, but none of the data above. The app
 rejects any update that isn't signed with the bongodex key. See [`app/src/updates.rs`](app/src/updates.rs).
 

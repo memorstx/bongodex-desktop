@@ -11,7 +11,7 @@ use tauri_plugin_updater::UpdaterExt;
 
 /// Leaves the first moments after startup to the rest of the app.
 const PAUSE: Duration = Duration::from_secs(60);
-const CHECK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+const CHECK_EVERY: Duration = Duration::from_secs(60 * 60);
 
 pub fn keep_current(app: AppHandle) {
     thread::spawn(move || {
