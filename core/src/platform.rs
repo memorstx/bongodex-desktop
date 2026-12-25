@@ -5,6 +5,9 @@ use std::time::Duration;
 
 pub trait Platform: Send + Sync {
     fn game_running(&self) -> bool;
+    /// Steam account in use, or `None` if Steam is closed or nobody is signed in.
+    /// It stays on this computer: it only keeps two accounts from mixing.
+    fn steam_account(&self) -> Option<u32>;
     /// Time since the last keyboard, mouse or trackpad activity in the whole system.
     fn idle_for(&self) -> Duration;
     /// Bongo Cat settings accepted by [`crate::game::is_relevant`]. `None` if they can't be read.
@@ -24,6 +27,9 @@ pub struct System;
 impl Platform for System {
     fn game_running(&self) -> bool {
         false
+    }
+    fn steam_account(&self) -> Option<u32> {
+        None
     }
     fn idle_for(&self) -> Duration {
         Duration::ZERO

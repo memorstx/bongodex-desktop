@@ -12,17 +12,32 @@ pub const DEFAULT_SYNC_MINUTES: u32 = 24 * 60;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Store {
+    /// The account in use. Its fields sit at the top level, as in versions before 0.1.4.
+    #[serde(flatten)]
+    pub account: Account,
+    pub setup_done: bool,
+    pub sync_every_minutes: u32,
+    pub update_attempt: Option<UpdateAttempt>,
+    /// Connected accounts that wait until Steam uses them again. The latest one is last.
+    pub parked: Vec<Account>,
+    /// Steam accounts that were already offered to connect. The window opens by itself once for each.
+    pub offered: Vec<u32>,
+}
+
+/// Everything that belongs to one bongodex account. Each one is a separate installation for bongodex.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Account {
     pub installation_id: String,
     pub token: Option<String>,
     pub account_name: Option<String>,
-    pub setup_done: bool,
-    pub sync_every_minutes: u32,
+    /// `None` until bongodex reports it, and while no account is connected.
+    pub steam_account: Option<u32>,
     /// Seconds since 1970, UTC.
     pub last_sync_at: i64,
     pub days: Days,
     pub session: Session,
     pub game: Option<GameState>,
-    pub update_attempt: Option<UpdateAttempt>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -35,17 +50,42 @@ pub struct UpdateAttempt {
 impl Default for Store {
     fn default() -> Self {
         Self {
+            account: Account::default(),
+            setup_done: false,
+            sync_every_minutes: DEFAULT_SYNC_MINUTES,
+            update_attempt: None,
+            parked: Vec::new(),
+            offered: Vec::new(),
+        }
+    }
+}
+
+impl Default for Account {
+    fn default() -> Self {
+        Self {
             installation_id: random_uuid(),
             token: None,
             account_name: None,
-            setup_done: false,
-            sync_every_minutes: DEFAULT_SYNC_MINUTES,
+            steam_account: None,
             last_sync_at: 0,
             days: Days::new(),
             session: Session::default(),
             game: None,
-            update_attempt: None,
         }
+    }
+}
+
+impl Account {
+    /// Whether Steam is using a different account. Nothing can be recorded for this one then.
+    pub fn is_other_than(&self, steam: Option<u32>) -> bool {
+        matches!((self.steam_account, steam), (Some(own), Some(steam)) if own != steam)
+    }
+
+    pub fn unlink(&mut self) {
+        self.token = None;
+        self.account_name = None;
+        self.steam_account = None;
+        self.last_sync_at = 0;
     }
 }
 
@@ -69,10 +109,18 @@ impl Store {
         fs::rename(temporary, path)
     }
 
-    pub fn unlink(&mut self) {
-        self.token = None;
-        self.account_name = None;
-        self.last_sync_at = 0;
+    /// Brings back the account that Steam is using, or leaves room to connect it. Reports whether anything changed.
+    pub fn follow(&mut self, steam: u32) -> bool {
+        let waiting = self.parked.iter().position(|account| account.steam_account == Some(steam));
+        if self.account.steam_account == Some(steam) || (waiting.is_none() && !self.account.is_other_than(Some(steam))) {
+            return false;
+        }
+        let next = waiting.map(|index| self.parked.remove(index)).unwrap_or_default();
+        let previous = std::mem::replace(&mut self.account, next);
+        if previous.steam_account.is_some() {
+            self.parked.push(previous);
+        }
+        true
     }
 }
 
@@ -98,12 +146,37 @@ mod tests {
         store.save(&path).unwrap();
         let loaded = Store::load(&path);
         assert!(loaded.setup_done);
-        assert_eq!(loaded.installation_id, store.installation_id);
+        assert_eq!(loaded.account.installation_id, store.account.installation_id);
         // Written by 0.1.2.
         fs::write(&path, r#"{"token":"t","days":{"2026-12-24":{"timeZone":"UTC","activeSeconds":5,"idleSeconds":0,"sets":[]}}}"#).unwrap();
-        assert_eq!(Store::load(&path).token.as_deref(), Some("t"));
+        let old = Store::load(&path).account;
+        assert_eq!((old.token.as_deref(), old.days["2026-12-24"].active_seconds), (Some("t"), 5));
         fs::write(&path, "{").unwrap();
         assert!(!Store::load(&path).setup_done);
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn follows_the_steam_account() {
+        let mut store = Store::default();
+        assert!(!store.follow(1), "nothing is connected yet");
+        store.account.token = Some("one".into());
+        assert!(!store.follow(1), "the account's Steam ID is not known yet");
+        store.account.steam_account = Some(1);
+        assert!(!store.follow(1));
+        let first = store.account.installation_id.clone();
+
+        assert!(store.follow(2));
+        assert!(store.account.token.is_none() && store.account.installation_id != first);
+        assert!(!store.follow(2), "keeps waiting for the new account");
+        store.account.token = Some("two".into());
+        store.account.steam_account = Some(2);
+
+        assert!(store.follow(1));
+        assert_eq!((store.account.token.as_deref(), &store.account.installation_id), (Some("one"), &first));
+        assert!(store.follow(3));
+        assert!(store.follow(2), "an account that was never connected leaves nothing behind");
+        assert_eq!(store.account.token.as_deref(), Some("two"));
+        assert_eq!(store.parked.len(), 1);
     }
 }

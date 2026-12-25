@@ -18,7 +18,7 @@ use std::{
     thread,
     time::Instant,
 };
-use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_autostart::MacosLauncher;
 
 /// Test builds can point somewhere else at compile time. Released builds cannot be redirected.
@@ -61,12 +61,20 @@ fn record_in_background(app: AppHandle, engine: Arc<Engine>) {
     thread::spawn(move || {
         let mut shown = None;
         loop {
+            if engine.follow_steam() {
+                // A code that was waiting belongs to the previous account.
+                commands::cancel_link(app.state());
+                let _ = app.emit("account", ());
+            }
             engine.tick(Instant::now(), chrono::Local::now());
             engine.sync_if_due(chrono::Utc::now());
             let status = engine.status();
             let current = status.activity;
             if shown.replace(current) != Some(current) {
                 tray::refresh(&app, &status);
+            }
+            if engine.claim_offer() {
+                show_window(&app);
             }
             thread::sleep(TICK);
         }

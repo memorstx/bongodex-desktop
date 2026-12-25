@@ -9,6 +9,14 @@ export const text = {
       note: "By continuing, you agree that the app collects data about how you use Bongo Cat to improve your experience and personalize your profile.",
       more: "See what data we collect",
     },
+    other: {
+      title: "You're using another Steam account",
+      body: (name) =>
+        `We paused ${name ?? "your other account"} so your data doesn't mix. Connect this account to record it separately. Sign in with it in your browser too.`,
+      start: "Connect this account",
+      signUp: "No bongodex account yet? It's created when you sign in with Steam.",
+      back: "When you go back to the other account, it continues on its own.",
+    },
     link: {
       title: "Connect your account",
       body: "In your browser, sign in with Steam, check that you see this code and select Connect.",
@@ -23,6 +31,13 @@ export const text = {
       renew: "Get a new code",
       cancel: "Cancel",
       expired: "The code expired. Get a new one to continue.",
+    },
+    wrong: {
+      title: "That's a different account",
+      body: (name) =>
+        `Your browser is signed in ${name ? `as ${name}` : "with another account"}, but Steam on this PC uses a different one. We didn't connect it.`,
+      hint: "On the page, select Use another account and sign in with the one you have open in Steam.",
+      retry: "Try again",
     },
     done: {
       title: (name) => (name ? `All set, ${name}!` : "All set!"),

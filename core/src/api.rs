@@ -39,7 +39,15 @@ pub struct LinkStart {
 pub enum LinkPoll {
     Pending,
     Expired,
-    Linked { token: String, name: Option<String> },
+    Linked {
+        token: String,
+        name: Option<String>,
+        #[serde(rename = "steamId", default)]
+        steam_id: Option<String>,
+    },
+    /// Never sent by bongodex: the browser approved an account that isn't the one in use in Steam.
+    #[serde(skip)]
+    WrongAccount { name: Option<String> },
 }
 
 #[derive(Serialize)]
@@ -66,11 +74,19 @@ pub struct EquippedItem {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SyncResponse {
     pub accepted: Vec<String>,
     pub config: SyncConfig,
     #[serde(default)]
     pub equipped: Vec<EquippedItem>,
+    #[serde(default)]
+    pub steam_id: Option<String>,
+}
+
+/// bongodex uses the long form of a Steam ID. Steam on Windows uses its last 32 bits.
+pub fn steam_account(steam_id: Option<&str>) -> Option<u32> {
+    Some(steam_id?.parse::<u64>().ok()? as u32)
 }
 
 #[derive(Debug, Deserialize)]

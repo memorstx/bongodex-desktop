@@ -55,17 +55,20 @@ function button(label, className, action) {
 const privacyLink = (label, error) =>
   button(label, "link", () => invoke("open_page", { page: "privacy" }).catch(() => fail(error, "privacy")));
 
+/** Also used when Steam changes to an account that isn't connected. */
 function welcome() {
   const error = errorLine();
+  const other = status.activity === "otherAccount";
   show(
-    heading(t.welcome.title),
-    paragraph(t.welcome.body, "center"),
+    heading(other ? t.other.title : t.welcome.title),
+    paragraph(other ? t.other.body(status.pausedAccount) : t.welcome.body, "center"),
+    other ? paragraph(`${t.other.signUp} ${t.other.back}`, "note center") : null,
     el(
       "div",
       { className: "group push" },
       error,
       paragraph(t.welcome.note, "note center"),
-      button(t.welcome.start, "", async () => {
+      button(other ? t.other.start : t.welcome.start, "", async () => {
         try {
           ({ beta } = await invoke("begin"));
           await link(error);
@@ -158,6 +161,22 @@ function expired() {
   );
 }
 
+function wrongAccount(name) {
+  const error = errorLine();
+  show(
+    heading(t.wrong.title),
+    paragraph(t.wrong.body(name), "center"),
+    paragraph(t.wrong.hint, "center"),
+    el(
+      "div",
+      { className: "group push" },
+      error,
+      button(t.wrong.retry, "", () => link(error)),
+      button(t.link.cancel, "link", cancel),
+    ),
+  );
+}
+
 function done(name, equipped) {
   show(
     heading(t.done.title(name)),
@@ -217,7 +236,16 @@ function settings() {
 await listen("link", ({ payload }) => {
   if (payload.result === "renewed") waiting(payload, { renewed: true });
   else if (payload.result === "linked") done(payload.name, payload.equipped);
+  else if (payload.result === "wrongAccount") wrongAccount(payload.name);
   else expired();
+});
+
+const isLinked = () => !["notLinked", "otherAccount"].includes(status.activity);
+
+// Steam changed to another account.
+await listen("account", async () => {
+  status = await invoke("status");
+  (isLinked() ? settings : welcome)();
 });
 
 // The website can disconnect the account while the window is in the background.
@@ -225,10 +253,10 @@ window.addEventListener("focus", async () => {
   const latest = await invoke("status");
   const changed = latest.activity !== status.activity;
   status = latest;
-  if (changed && status.setupDone) (status.activity === "notLinked" ? welcome : settings)();
+  if (changed && status.setupDone) (isLinked() ? settings : welcome)();
 });
 
 if (status.pendingLink) waiting(status.pendingLink);
-else if (status.activity === "notLinked") welcome();
+else if (!isLinked()) welcome();
 else if (status.setupDone) settings();
 else done(status.accountName, []);

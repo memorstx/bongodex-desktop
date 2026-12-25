@@ -78,6 +78,8 @@ pub struct StartedLink {
 enum LinkResult {
     Renewed(PendingLink),
     Linked { name: Option<String>, equipped: Vec<EquippedItem> },
+    /// The browser was signed in to an account that Steam isn't using.
+    WrongAccount { name: Option<String> },
     Expired,
 }
 
@@ -112,6 +114,7 @@ fn wait_for_link(app: &AppHandle, attempt: u64, mut link: LinkStart) {
                 let equipped = state.engine.first_sync().unwrap_or_default();
                 break LinkResult::Linked { name, equipped };
             }
+            Some(LinkPoll::WrongAccount { name }) => break LinkResult::WrongAccount { name },
             Some(_) if renewals == MAX_RENEWALS => break LinkResult::Expired,
             Some(_) => {}
         }
@@ -126,7 +129,7 @@ fn wait_for_link(app: &AppHandle, attempt: u64, mut link: LinkStart) {
         }
     };
     *state.pending_link.lock().unwrap() = None;
-    if matches!(result, LinkResult::Linked { .. }) {
+    if matches!(result, LinkResult::Linked { .. } | LinkResult::WrongAccount { .. }) {
         // The person is in the browser at this point.
         show_window(app);
     }
@@ -143,7 +146,7 @@ fn wait_for_answer(state: &App, link: &LinkStart, replaced: impl Fn() -> bool) -
             return None;
         }
         match state.engine.poll_link(&link.device_code) {
-            Ok(answer @ (LinkPoll::Linked { .. } | LinkPoll::Expired)) => return Some(answer),
+            Ok(answer @ (LinkPoll::Linked { .. } | LinkPoll::WrongAccount { .. } | LinkPoll::Expired)) => return Some(answer),
             _ if Instant::now() >= deadline => return Some(LinkPoll::Expired),
             _ => {}
         }

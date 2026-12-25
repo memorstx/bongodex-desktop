@@ -19,6 +19,7 @@ use winreg::{
 
 const GAME_PROCESS: &str = "BongoCat.exe";
 const GAME_DATA_FOLDER: &str = "BongoCat_Data";
+const STEAM_PROCESS: &str = r"Software\Valve\Steam\ActiveProcess";
 const GAME_SETTINGS: &str = r"Software\Irox Games\BongoCat";
 
 pub struct System;
@@ -44,6 +45,12 @@ impl Platform for System {
             CloseHandle(snapshot);
             found
         }
+    }
+
+    fn steam_account(&self) -> Option<u32> {
+        let key = RegKey::predef(HKEY_CURRENT_USER).open_subkey(STEAM_PROCESS).ok()?;
+        // Steam writes 0 when nobody is signed in.
+        key.get_value::<u32, _>("ActiveUser").ok().filter(|&account| account != 0)
     }
 
     fn idle_for(&self) -> Duration {
@@ -108,6 +115,15 @@ mod tests {
     fn asks_windows_without_failing() {
         assert!(!System.game_running());
         assert!(System.idle_for() < Duration::from_secs(60 * 60 * 24 * 50));
+    }
+
+    #[test]
+    fn reads_the_steam_account_from_the_registry() {
+        let (key, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(STEAM_PROCESS).unwrap();
+        key.set_value("ActiveUser", &22202u32).unwrap();
+        assert_eq!(System.steam_account(), Some(22202));
+        key.set_value("ActiveUser", &0u32).unwrap();
+        assert_eq!(System.steam_account(), None);
     }
 
     #[test]

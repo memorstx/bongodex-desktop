@@ -1,17 +1,17 @@
 //! Ties the pieces together: one background loop records time and sends it on schedule.
 
 use crate::{
-    api::{Api, ApiError, EquippedItem, Installation, LinkPoll, LinkStart, Registration, SyncDay, SyncRequest, APP_VERSION, PLATFORM},
+    api::{steam_account, Api, ApiError, EquippedItem, Installation, LinkPoll, LinkStart, Registration, SyncDay, SyncRequest, APP_VERSION, PLATFORM},
     game,
     platform::Platform,
-    store::{Store, UpdateAttempt},
+    store::{Account, Store, UpdateAttempt},
     usage::{Reading, Session, Tracker},
 };
 use chrono::{DateTime, Local, Timelike, Utc};
 use serde::Serialize;
 use std::{
     path::PathBuf,
-    sync::{Mutex, MutexGuard},
+    sync::{Mutex, MutexGuard, TryLockError},
     time::{Duration, Instant},
 };
 
@@ -28,6 +28,8 @@ const MAX_STORED_DAYS: usize = 390;
 #[serde(rename_all = "camelCase")]
 pub enum Activity {
     NotLinked,
+    /// Another Steam account is in use, and it isn't connected.
+    OtherAccount,
     WaitingForGame,
     Recording,
 }
@@ -38,6 +40,8 @@ pub struct Status {
     pub activity: Activity,
     pub setup_done: bool,
     pub account_name: Option<String>,
+    /// The account that waits while another Steam account is in use.
+    pub paused_account: Option<String>,
     pub game_found: bool,
 }
 
@@ -75,7 +79,7 @@ pub fn is_due(now: i64, last_sync_at: i64, every_minutes: u32, jitter: i64) -> b
 impl Engine {
     pub fn new(origin: &str, platform: Box<dyn Platform>, path: PathBuf) -> Self {
         let store = Store::load(&path);
-        let jitter = store.installation_id.bytes().map(i64::from).sum::<i64>() % 120;
+        let jitter = store.account.installation_id.bytes().map(i64::from).sum::<i64>() % 120;
         Self {
             api: Api::new(origin),
             platform,
@@ -114,14 +118,16 @@ impl Engine {
         let recording = self.runtime().recording;
         let store = self.store();
         Status {
-            activity: match (&store.token, recording) {
+            activity: match (&store.account.token, recording) {
+                (None, _) if !store.parked.is_empty() => Activity::OtherAccount,
                 (None, _) => Activity::NotLinked,
                 (_, true) => Activity::Recording,
                 _ => Activity::WaitingForGame,
             },
             setup_done: store.setup_done,
-            account_name: store.account_name.clone(),
-            game_found: store.game.is_some(),
+            account_name: store.account.account_name.clone(),
+            paused_account: store.parked.last().and_then(|account| account.account_name.clone()),
+            game_found: store.account.game.is_some(),
         }
     }
 
@@ -139,19 +145,57 @@ impl Engine {
         true
     }
 
+    /// Changes to the account that Steam is using. Runs before every [`Engine::tick`].
+    pub fn follow_steam(&self) -> bool {
+        let Some(steam) = self.platform.steam_account() else { return false };
+        // The answer to a request in progress belongs to the account that sent it.
+        let _sending = match self.sending.try_lock() {
+            Err(TryLockError::WouldBlock) => return false,
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Ok(guard) => guard,
+        };
+        if !self.store().follow(steam) {
+            return false;
+        }
+        self.save();
+        let mut runtime = self.runtime();
+        runtime.tracker.stop();
+        runtime.recording = false;
+        runtime.error_code = None;
+        runtime.next_attempt_at = 0;
+        true
+    }
+
+    /// Whether to open the window to offer connecting the Steam account in use. Only once for each account.
+    pub fn claim_offer(&self) -> bool {
+        if self.status().activity != Activity::OtherAccount {
+            return false;
+        }
+        let Some(steam) = self.platform.steam_account() else { return false };
+        if self.store().offered.contains(&steam) || !self.platform.game_running() {
+            return false;
+        }
+        self.update(|store| store.offered.push(steam));
+        true
+    }
+
     /// Records the time since the previous call. Runs every [`TICK`].
     pub fn tick(&self, now: Instant, clock: DateTime<Local>) {
         let elapsed = self.runtime().last_tick.replace(now).map_or(Duration::ZERO, |last| now - last);
-        let linked = self.store().token.is_some();
-        let recording = linked && self.platform.game_running();
+        let steam = self.platform.steam_account();
+        let ready = {
+            let account = &self.store().account;
+            account.token.is_some() && !account.is_other_than(steam)
+        };
+        let recording = ready && self.platform.game_running();
         let was_recording = std::mem::replace(&mut self.runtime().recording, recording);
         if !recording {
             self.runtime().tracker.stop();
         } else {
             self.read_game();
             let mut store = self.store();
-            let game = store.game.clone().unwrap_or_default();
-            let Store { days, session, .. } = &mut *store;
+            let Account { days, session, game, .. } = &mut store.account;
+            let game = game.clone().unwrap_or_default();
             self.runtime().tracker.record(days, session, Reading {
                 day: &clock.format("%Y-%m-%d").to_string(),
                 time_zone: &iana_time_zone::get_timezone().unwrap_or_else(|_| "UTC".into()),
@@ -164,8 +208,8 @@ impl Engine {
                 hour: clock.hour() as usize,
                 now: clock.timestamp(),
             });
-            while store.days.len() > MAX_STORED_DAYS {
-                store.days.pop_first();
+            while store.account.days.len() > MAX_STORED_DAYS {
+                store.account.days.pop_first();
             }
         }
         if self.runtime().last_save.is_none_or(|last| now - last >= SAVE_EVERY) {
@@ -185,7 +229,7 @@ impl Engine {
         };
         let found = state.is_some();
         if found {
-            self.store().game = state;
+            self.store().account.game = state;
         }
         found
     }
@@ -194,17 +238,21 @@ impl Engine {
         let now = now.timestamp();
         let due = {
             let store = self.store();
-            store.token.is_some() && is_due(now, store.last_sync_at, store.sync_every_minutes, self.jitter)
+            let account = &store.account;
+            // Accounts connected before 0.1.4 learn their Steam ID from the first answer.
+            account.token.is_some()
+                && (account.steam_account.is_none()
+                    || is_due(now, account.last_sync_at, store.sync_every_minutes, self.jitter))
         };
-        let retry_at = self.runtime().next_attempt_at;
-        if due && now >= retry_at && self.sync(now).is_err() {
+        if due && now >= self.runtime().next_attempt_at {
             self.runtime().next_attempt_at = now + RETRY_AFTER_SECONDS;
+            let _ = self.sync(now);
         }
     }
 
     pub fn sync(&self, now: i64) -> Result<Vec<EquippedItem>, ApiError> {
         let _sending = self.sending.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let Store { token, days, game, .. } = self.store().clone();
+        let Account { token, days, game, .. } = self.store().account.clone();
         let token = token.ok_or(ApiError::NotLinked)?;
         // Oldest first, so a long time offline catches up in order.
         let sent: Vec<_> = days.iter().take(MAX_DAYS_PER_SYNC).collect();
@@ -216,19 +264,21 @@ impl Engine {
         };
         let response = match self.api.sync(&token, &request) {
             Err(ApiError::NotLinked) => {
-                self.update(Store::unlink);
+                self.update(|store| store.account.unlink());
                 return Err(ApiError::NotLinked);
             }
             other => other?,
         };
         self.update(|store| {
             store.sync_every_minutes = response.config.every_minutes.clamp(15, 60 * 24 * 31);
-            store.last_sync_at = now;
+            let account = &mut store.account;
+            account.last_sync_at = now;
+            account.steam_account = steam_account(response.steam_id.as_deref()).or(account.steam_account);
             for (day, usage) in &sent {
                 // Keep a day that kept growing while it was being sent, and always keep the latest one.
-                let latest = store.days.last_key_value().is_some_and(|(last, _)| last == *day);
-                if !latest && response.accepted.contains(day) && store.days.get(*day) == Some(*usage) {
-                    store.days.remove(*day);
+                let latest = account.days.last_key_value().is_some_and(|(last, _)| last == *day);
+                if !latest && response.accepted.contains(day) && account.days.get(*day) == Some(*usage) {
+                    account.days.remove(*day);
                 }
             }
         });
@@ -236,24 +286,34 @@ impl Engine {
     }
 
     pub fn register(&self) -> Result<Registration, ApiError> {
-        let installation_id = self.store().installation_id.clone();
+        let installation_id = self.store().account.installation_id.clone();
         self.api.register(Installation { installation_id: &installation_id, platform: PLATFORM, app_version: APP_VERSION })
     }
 
     pub fn start_link(&self) -> Result<LinkStart, ApiError> {
-        let installation_id = self.store().installation_id.clone();
+        let installation_id = self.store().account.installation_id.clone();
         self.api.start_link(Installation { installation_id: &installation_id, platform: PLATFORM, app_version: APP_VERSION })
     }
 
     pub fn poll_link(&self, device_code: &str) -> Result<LinkPoll, ApiError> {
         let result = self.api.poll_link(device_code)?;
-        if let LinkPoll::Linked { token, name } = &result {
+        if let LinkPoll::Linked { token, name, steam_id } = &result {
+            let _sending = self.sending.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let linked = steam_account(steam_id.as_deref());
+            if linked.zip(self.platform.steam_account()).is_some_and(|(linked, steam)| linked != steam) {
+                // The browser was signed in to another account, whose data would mix with this one's.
+                let _ = self.api.unlink(token);
+                return Ok(LinkPoll::WrongAccount { name: name.clone() });
+            }
             self.update(|store| {
-                store.token = Some(token.clone());
-                store.account_name = name.clone();
+                store.parked.retain(|account| linked.is_none() || account.steam_account != linked);
+                let account = &mut store.account;
+                account.token = Some(token.clone());
+                account.account_name = name.clone();
+                account.steam_account = linked;
                 // Days recorded for another account must never reach this one.
-                store.days.clear();
-                store.session = Session::default();
+                account.days.clear();
+                account.session = Session::default();
             });
         }
         Ok(result)
@@ -268,7 +328,7 @@ impl Engine {
     /// Stops sending and clears this computer. What was already sent is managed on the website.
     pub fn unlink(&self) -> Result<(), ApiError> {
         let _sending = self.sending.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let token = self.store().token.clone();
+        let token = self.store().account.token.clone();
         if let Some(token) = token {
             match self.api.unlink(&token) {
                 Ok(()) | Err(ApiError::NotLinked) => {}
@@ -276,9 +336,11 @@ impl Engine {
             }
         }
         self.update(|store| {
-            store.unlink();
-            store.days.clear();
-            store.game = None;
+            store.account.unlink();
+            store.account.days.clear();
+            store.account.game = None;
+            // Whoever disconnects an account doesn't want to be asked to connect it.
+            store.offered.extend(self.platform.steam_account());
         });
         self.runtime().tracker.stop();
         Ok(())
@@ -298,6 +360,60 @@ mod tests {
         assert!(!is_due(hour + 60, hour - HOUR, 1440, 30));
         assert!(!is_due(hour + 1800, hour - 24 * HOUR, 1440, 30));
         assert!(is_due(hour + 1800, hour - 48 * HOUR, 1440, 30), "late computers do not wait");
+    }
+
+    struct Pretend(Mutex<Option<u32>>);
+
+    impl Platform for std::sync::Arc<Pretend> {
+        fn game_running(&self) -> bool {
+            true
+        }
+        fn steam_account(&self) -> Option<u32> {
+            *self.0.lock().unwrap()
+        }
+        fn idle_for(&self) -> Duration {
+            Duration::ZERO
+        }
+        fn game_settings(&self) -> Option<Vec<(String, game::RawValue)>> {
+            Some(vec![("EQUIPPED_ITEMS_3_h1".into(), game::RawValue::Text("[1]".into()))])
+        }
+    }
+
+    #[test]
+    fn another_steam_account_pauses_and_never_mixes() {
+        let path = std::env::temp_dir().join(format!("bongodex-accounts-{}.json", std::process::id()));
+        let steam = std::sync::Arc::new(Pretend(Mutex::new(Some(1))));
+        let engine = Engine::new("http://localhost:9", Box::new(steam.clone()), path.clone());
+        engine.update(|store| {
+            store.account.token = Some("one".into());
+            store.account.account_name = Some("One".into());
+            store.account.steam_account = Some(1);
+        });
+        let (start, clock) = (Instant::now(), Local::now());
+        let play = |from: u32, to: u32| (from..=to).for_each(|step| engine.tick(start + TICK * step, clock));
+        let recorded = || engine.store().account.days.values().map(|day| day.active_seconds).sum::<u32>();
+        assert!(!engine.follow_steam() && !engine.claim_offer());
+        play(0, 2);
+        assert_eq!((engine.status().activity, recorded()), (Activity::Recording, 10));
+
+        *steam.0.lock().unwrap() = Some(2);
+        play(3, 4);
+        assert_eq!(recorded(), 10, "stops even before the accounts change");
+        assert!(engine.follow_steam());
+        play(5, 6);
+        let status = engine.status();
+        assert_eq!((status.activity, status.paused_account.as_deref()), (Activity::OtherAccount, Some("One")));
+        assert_eq!(recorded(), 0);
+        assert!(engine.claim_offer());
+        assert!(!engine.claim_offer(), "offers each account once");
+
+        *steam.0.lock().unwrap() = None;
+        assert!(!engine.follow_steam(), "Steam closes while it changes accounts");
+        *steam.0.lock().unwrap() = Some(1);
+        assert!(engine.follow_steam());
+        play(7, 8);
+        assert_eq!((engine.status().activity, recorded()), (Activity::Recording, 15));
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

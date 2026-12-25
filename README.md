@@ -20,6 +20,7 @@ bongodex account needs an invitation to connect.
 | Presets | `PRESETS` |
 | UI theme | `UI_THEME` |
 | Whether the game is open | the list of running processes |
+| Which Steam account is in use | `HKCU\Software\Valve\Steam\ActiveProcess`, `ActiveUser` |
 | Whether you are at the computer | the time since the last input, as reported by Windows |
 
 With that, it adds up how long the game is open, how long you are active or away
@@ -29,6 +30,11 @@ longest session and how many times you change your set.
 
 It never reads which keys you press, your screen, your files, or any other value of the game's
 settings, such as lobbies or other players.
+
+## Several Steam accounts
+
+Each Steam account connects to its own bongodex account. When Steam changes to an account that isn't connected, the app
+pauses and offers to connect it. When you go back, the first one continues on its own. The Steam ID in use never leaves your PC.
 
 ## What it sends
 

@@ -19,6 +19,7 @@ pub fn language() -> &'static str {
 pub fn activity(activity: Activity) -> &'static str {
     match activity {
         Activity::NotLinked => "Not connected",
+        Activity::OtherAccount => "Paused: another Steam account",
         Activity::WaitingForGame => "Waiting for Bongo Cat",
         Activity::Recording => "Connected to Bongo Cat",
     }
