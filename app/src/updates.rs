@@ -1,5 +1,5 @@
 //! Installs new versions from the releases on GitHub. Tauri rejects any file that is not signed
-//! with the key that matches the one in `tauri.conf.json`.
+//! with the key that matches the one in `tauri.conf.json`. The copy from the Microsoft Store never uses this.
 
 use crate::{App, BACKGROUND_FLAG};
 use std::{

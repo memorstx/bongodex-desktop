@@ -1,0 +1,96 @@
+name: Microsoft Store
+
+# Creates the Microsoft Store package, installs it on Windows and checks that it reads the game. It publishes nothing.
+on:
+  push:
+    branches: [microsoft-store]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: windows-${{ hashFiles('Cargo.lock') }}
+          restore-keys: windows-
+      - run: ./store/build.ps1
+      - name: Install it with a throwaway certificate
+        run: |
+          $publisher = (Get-Content store/identity.json -Raw | ConvertFrom-Json).publisher
+          $certificate = New-SelfSignedCertificate -Type Custom -Subject $publisher -KeyUsage DigitalSignature `
+            -CertStoreLocation Cert:\CurrentUser\My -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+          Export-Certificate $certificate -FilePath "$env:RUNNER_TEMP\test.cer" | Out-Null
+          Import-Certificate "$env:RUNNER_TEMP\test.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          # The package that goes to the Store stays unsigned, because the Store signs it.
+          Copy-Item target\store\*.msix "$env:RUNNER_TEMP\signed.msix"
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\signtool.exe" | Select-Object -Last 1
+          & $signtool sign /fd SHA256 /sha1 $certificate.Thumbprint "$env:RUNNER_TEMP\signed.msix"
+          if ($LASTEXITCODE) { throw "The package could not be signed." }
+          Add-AppxPackage "$env:RUNNER_TEMP\signed.msix"
+      - name: Open it with a fake game and check what it does
+        run: |
+          # The account is already connected and up to date, so nothing is sent to bongodex.
+          $data = "$env:LOCALAPPDATA\com.bongodex.desktop"
+          New-Item -ItemType Directory -Force $data | Out-Null
+          $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+          "{`"installationId`":`"00000000-0000-4000-8000-000000000000`",`"token`":`"test`",`"steamAccount`":22202,`"lastSyncAt`":$now,`"setupDone`":true}" |
+            Set-Content "$data\state.json" -Encoding ascii
+
+          $steam = New-Item -Force "HKCU:\Software\Valve\Steam\ActiveProcess"
+          $steam | New-ItemProperty -Name ActiveUser -Value 22202 -PropertyType DWord | Out-Null
+          $settings = New-Item -Force "HKCU:\Software\Irox Games\BongoCat"
+          $settings | New-ItemProperty -Name EQUIPPED_ITEMS_3_h3602947449 -PropertyType Binary `
+            -Value ([Text.Encoding]::UTF8.GetBytes("[766,1613]") + 0) | Out-Null
+          $game = New-Item -ItemType Directory "$env:RUNNER_TEMP\game\BongoCat_Data" -Force
+          $fake = "$($game.Parent.FullName)\BongoCat.exe"
+          Copy-Item "$env:SystemRoot\System32\ping.exe" $fake
+          Start-Process $fake -ArgumentList "-n", "600", "127.0.0.1"
+
+          $package = Get-AppxPackage (Get-Content store/identity.json -Raw | ConvertFrom-Json).name
+          Start-Process "shell:AppsFolder\$($package.PackageFamilyName)!App"
+          Start-Sleep 90
+
+          $process = Get-Process bongodex-desktop -ErrorAction SilentlyContinue
+          "Running from: $($process.Path)"
+          $private = "$env:LOCALAPPDATA\Packages\$($package.PackageFamilyName)\LocalCache\Local\com.bongodex.desktop\state.json"
+          "In the shared folder:"; Get-Content "$data\state.json"
+          "In the package's folder:"; Get-Content $private -ErrorAction SilentlyContinue
+          $file = (Test-Path $private) ? $private : "$data\state.json"
+          $state = Get-Content $file -Raw | ConvertFrom-Json
+          $model = "HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData"
+          $startup = Get-ItemProperty "$model\$($package.PackageFamilyName)\bongodex-startup" -ErrorAction SilentlyContinue
+          "Startup task state: $($startup.State)"
+          $run = (Get-Item "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run").Property
+          "Registry startup entries: $run"
+
+          if ($process.Path -notlike "*\WindowsApps\*") { throw "The app is not running from its package." }
+          if ($state.installationId -ne "00000000-0000-4000-8000-000000000000") { throw "It did not keep the existing settings." }
+          if ("$($state.game.equipped)" -ne "766 1613") { throw "It did not read the game's settings." }
+          if (-not $state.days) { throw "It did not record any time." }
+          if ($startup.State -ne 2) { throw "It will not open with Windows." }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bongodex-desktop-store
+          path: target/store/*.msix
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bongodex-desktop-prueba-local
+          path: target/store/files

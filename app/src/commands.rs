@@ -1,6 +1,6 @@
 //! Everything the window can ask for.
 
-use crate::{browser, show_window, text, tray, App};
+use crate::{browser, package, show_window, text, tray, App};
 use bongodex_core::{
     api::{ApiError, EquippedItem, LinkPoll, LinkStart, Registration},
     engine::Status,
@@ -183,7 +183,11 @@ pub fn open_page(app: AppHandle, page: &str) -> Result<()> {
 #[tauri::command]
 pub fn finish_setup(app: AppHandle, state: State<App>) {
     // The app still works when the system refuses this. It can be changed in the system's startup settings.
-    let _ = app.autolaunch().enable();
+    if package::is_packaged() {
+        package::enable_startup_task();
+    } else {
+        let _ = app.autolaunch().enable();
+    }
     state.engine.finish_setup();
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.close();

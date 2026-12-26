@@ -2,6 +2,7 @@
 
 mod browser;
 mod commands;
+mod package;
 mod text;
 mod tray;
 mod updates;
@@ -107,12 +108,19 @@ fn main() {
                 beta: AtomicBool::new(false),
             });
             tray::create(app.handle(), &engine.status())?;
-            let background = std::env::args().any(|argument| argument == BACKGROUND_FLAG);
-            if !background || !engine.status().setup_done {
+            let background =
+                std::env::args().any(|argument| argument == BACKGROUND_FLAG) || package::opened_by_startup_task();
+            let setup_done = engine.status().setup_done;
+            if !background || !setup_done {
                 show_window(app.handle());
             }
             record_in_background(app.handle().clone(), engine);
-            updates::keep_current(app.handle().clone());
+            if !package::is_packaged() {
+                updates::keep_current(app.handle().clone());
+            } else if setup_done {
+                // Setup may have finished in the copy from GitHub, which starts with Windows in another way.
+                package::enable_startup_task();
+            }
             Ok(())
         })
         .build(tauri::generate_context!())
