@@ -7,7 +7,8 @@ bongodex is a community project. It is not affiliated with Irox Games or Valve.
 
 ## Download
 
-Get the installer from [Releases](https://github.com/memorstx/bongodex-desktop/releases). The app is in beta, so your
+Download the [latest version](https://github.com/memorstx/bongodex-desktop/releases/latest/download/bongodex-desktop.zip), open
+the .zip and run the installer inside. The app is in beta, so your
 bongodex account needs an invitation to connect.
 
 ## What it reads

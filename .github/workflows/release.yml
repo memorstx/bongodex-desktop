@@ -63,6 +63,9 @@ jobs:
           cp "$built.sig" "$installer.sig"
           node .github/scripts/update-manifest.mjs "$installer" \
             "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/$installer" app/tauri.conf.json "$VERSION"
-          gh release create "v$VERSION" "$installer" latest.json --target "$GITHUB_SHA" --latest \
+          # Some browsers block .exe downloads. The name never changes, so one link always gives the latest version.
+          cp "$built" bongodex-desktop-setup.exe
+          7z a -tzip bongodex-desktop.zip bongodex-desktop-setup.exe
+          gh release create "v$VERSION" "$installer" bongodex-desktop.zip latest.json --target "$GITHUB_SHA" --latest \
             --title "bongodex | desktop $VERSION" \
-            --notes "Download \`$installer\` to install the app. Copies from 0.1.3 on update on their own."
+            --notes "Download \`bongodex-desktop.zip\`, open it and run the installer inside. Copies from 0.1.3 on update on their own."
