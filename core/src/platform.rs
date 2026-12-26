@@ -10,6 +10,8 @@ pub trait Platform: Send + Sync {
     fn steam_account(&self) -> Option<u32>;
     /// Time since the last keyboard, mouse or trackpad activity in the whole system.
     fn idle_for(&self) -> Duration;
+    /// The name that the person sees for this computer in the system settings.
+    fn computer_name(&self) -> Option<String>;
     /// Bongo Cat settings accepted by [`crate::game::is_relevant`]. `None` if they can't be read.
     fn game_settings(&self) -> Option<Vec<(String, RawValue)>>;
 }
@@ -33,6 +35,9 @@ impl Platform for System {
     }
     fn idle_for(&self) -> Duration {
         Duration::ZERO
+    }
+    fn computer_name(&self) -> Option<String> {
+        None
     }
     fn game_settings(&self) -> Option<Vec<(String, RawValue)>> {
         None

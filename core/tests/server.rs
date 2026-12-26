@@ -27,6 +27,9 @@ impl Platform for Pretend {
     fn idle_for(&self) -> Duration {
         self.0.lock().unwrap().1
     }
+    fn computer_name(&self) -> Option<String> {
+        Some("TEST-PC".into())
+    }
     fn game_settings(&self) -> Option<Vec<(String, RawValue)>> {
         let equipped = self.0.lock().unwrap().2;
         Some(vec![
@@ -80,6 +83,7 @@ fn links_records_sends_and_disconnects() {
     game.0.lock().unwrap().3 = own;
     assert!(engine.follow_steam());
     engine.sync(chrono::Utc::now().timestamp()).unwrap();
+    engine.close();
 
     let reopened = open();
     assert!(reopened.status().account_name.is_some());

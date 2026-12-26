@@ -7,7 +7,7 @@ use windows_sys::Win32::{
         Diagnostics::ToolHelp::{
             CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
         },
-        SystemInformation::GetTickCount,
+        SystemInformation::{ComputerNamePhysicalDnsHostname, GetComputerNameExW, GetTickCount},
         Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION},
     },
     UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO},
@@ -65,6 +65,15 @@ impl Platform for System {
         Duration::from_millis(milliseconds.into())
     }
 
+    fn computer_name(&self) -> Option<String> {
+        let mut name = [0u16; 256];
+        let mut length = name.len() as u32;
+        // SAFETY: the buffer and its length match.
+        let read = unsafe { GetComputerNameExW(ComputerNamePhysicalDnsHostname, name.as_mut_ptr(), &mut length) != 0 };
+        let name = String::from_utf16_lossy(name.get(..length as usize)?);
+        (read && !name.is_empty()).then_some(name)
+    }
+
     fn game_settings(&self) -> Option<Vec<(String, RawValue)>> {
         let key = RegKey::predef(HKEY_CURRENT_USER).open_subkey(GAME_SETTINGS).ok()?;
         Some(
@@ -114,6 +123,7 @@ mod tests {
     #[test]
     fn asks_windows_without_failing() {
         assert!(!System.game_running());
+        assert!(System.computer_name().is_some_and(|name| !name.contains('\0')));
         assert!(System.idle_for() < Duration::from_secs(60 * 60 * 24 * 50));
     }
 

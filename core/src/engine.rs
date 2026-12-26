@@ -53,6 +53,8 @@ struct Runtime {
     recording: bool,
     error_code: Option<&'static str>,
     next_attempt_at: i64,
+    /// Whether bongodex knows that the app is open.
+    announced: bool,
 }
 
 pub struct Engine {
@@ -71,9 +73,10 @@ pub struct Engine {
 /// A computer that is never on at that moment sends once it is a whole interval late.
 pub fn is_due(now: i64, last_sync_at: i64, every_minutes: u32, jitter: i64) -> bool {
     let every = i64::from(every_minutes) * 60;
-    let waited = now - last_sync_at;
     let just_after_the_hour = (jitter..jitter + 5 * 60).contains(&now.rem_euclid(HOUR));
-    waited >= every * 2 || (just_after_the_hour && waited >= every - 10 * 60)
+    // Counted in whole hours, so what was sent when the app opened doesn't delay the next turn.
+    let hours = now.div_euclid(HOUR) - last_sync_at.div_euclid(HOUR);
+    now - last_sync_at >= every * 2 || (just_after_the_hour && hours >= (every / HOUR).max(1))
 }
 
 impl Engine {
@@ -163,6 +166,7 @@ impl Engine {
         runtime.recording = false;
         runtime.error_code = None;
         runtime.next_attempt_at = 0;
+        runtime.announced = false;
         true
     }
 
@@ -246,7 +250,8 @@ impl Engine {
             let account = &store.account;
             // Accounts connected before 0.1.4 learn their Steam ID from the first answer.
             account.token.is_some()
-                && (account.steam_account.is_none()
+                && (!self.runtime().announced
+                    || account.steam_account.is_none()
                     || is_due(now, account.last_sync_at, store.sync_every_minutes, self.jitter))
         };
         if due && now >= self.runtime().next_attempt_at {
@@ -256,6 +261,15 @@ impl Engine {
     }
 
     pub fn sync(&self, now: i64) -> Result<Vec<EquippedItem>, ApiError> {
+        self.send(now, false)
+    }
+
+    /// Sends what is left and tells bongodex that the app is closing.
+    pub fn close(&self) {
+        let _ = self.send(Utc::now().timestamp(), true);
+    }
+
+    fn send(&self, now: i64, closing: bool) -> Result<Vec<EquippedItem>, ApiError> {
         let _sending = self.sending.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let Account { token, days, game, .. } = self.store().account.clone();
         let token = token.ok_or(ApiError::NotLinked)?;
@@ -266,6 +280,8 @@ impl Engine {
             days: sent.iter().map(|&(day, usage)| SyncDay { day, usage }).collect(),
             state: game.as_ref(),
             error_code: self.runtime().error_code,
+            computer_name: self.platform.computer_name(),
+            closing,
         };
         let response = match self.api.sync(&token, &request) {
             Err(ApiError::NotLinked) => {
@@ -274,6 +290,7 @@ impl Engine {
             }
             other => other?,
         };
+        self.runtime().announced = true;
         self.update(|store| {
             store.sync_every_minutes = response.config.every_minutes.clamp(15, 60 * 24 * 31);
             let account = &mut store.account;
@@ -362,6 +379,7 @@ mod tests {
         assert!(is_due(hour + 60, hour - HOUR + 60, 60, 30));
         assert!(!is_due(hour + 10, hour - HOUR, 60, 30), "waits for its turn");
         assert!(!is_due(hour + 90, hour + 60, 60, 30), "already sent");
+        assert!(is_due(hour + 60, hour - 20 * 60, 60, 30), "opening the app does not skip a turn");
         assert!(!is_due(hour + 60, hour - HOUR, 1440, 30));
         assert!(!is_due(hour + 1800, hour - 24 * HOUR, 1440, 30));
         assert!(is_due(hour + 1800, hour - 48 * HOUR, 1440, 30), "late computers do not wait");
@@ -378,6 +396,9 @@ mod tests {
         }
         fn idle_for(&self) -> Duration {
             Duration::ZERO
+        }
+        fn computer_name(&self) -> Option<String> {
+            None
         }
         fn game_settings(&self) -> Option<Vec<(String, game::RawValue)>> {
             Some(vec![("EQUIPPED_ITEMS_3_h1".into(), game::RawValue::Text("[1]".into()))])

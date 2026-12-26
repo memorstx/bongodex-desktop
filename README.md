@@ -22,6 +22,7 @@ bongodex account needs an invitation to connect.
 | UI theme | `UI_THEME` |
 | Whether the game is open | the list of running processes |
 | Which Steam account is in use | `HKCU\Software\Valve\Steam\ActiveProcess`, `ActiveUser` |
+| Your computer's name | the system settings |
 | Whether you are at the computer | the time since the last input, as reported by Windows |
 
 With that, it adds up how long the game is open, how long you are active or away
@@ -44,6 +45,7 @@ Your data goes only to `https://bongodex.com`, and only after you connect your a
 
 - the data above, added up by day, with your time zone
 - a random installation ID, the platform, the app version and an error code if the settings can't be read
+- your computer's name, so that you recognize it in your account, and whether the app is open. Only you see the name
 
 The installation ID, platform and version are also sent when you press "Get started", before you connect.
 [`core/src/api.rs`](core/src/api.rs) contains every request the app makes to bongodex.
