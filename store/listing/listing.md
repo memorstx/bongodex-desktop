@@ -38,6 +38,7 @@ bongodex is a community project made by fans. It is not affiliated with, endorse
 - See how long you play and which sets you wear the most
 - Keep a backup of your presets and favorites
 - Use several Steam accounts without mixing them
+- Recognize each of your PCs by its name in your account. Only you see it
 - Never reads which keys you press, your screen or your files
 
 **Keywords**
@@ -65,6 +66,7 @@ bongodex es un proyecto de la comunidad hecho por fans. No está afiliado, avala
 - Mira cuánto juegas y qué sets usas más
 - Guarda un respaldo de tus presets y favoritos
 - Usa varias cuentas de Steam sin mezclarlas
+- Reconoce cada una de tus PC por su nombre en tu cuenta. Solo tú lo ves
 - Nunca lee qué teclas pulsas, tu pantalla ni tus archivos
 
 **Palabras clave**

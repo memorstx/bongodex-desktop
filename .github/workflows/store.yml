@@ -46,7 +46,9 @@ jobs:
           Add-AppxPackage "$env:RUNNER_TEMP\signed.msix"
       - name: Open it with a fake game and check what it does
         run: |
-          # The account is already connected and up to date, so nothing is sent to bongodex.
+          # Nothing in this test reaches the real website.
+          Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" "`r`n127.0.0.1 bongodex.com"
+          Clear-DnsClientCache
           $data = "$env:LOCALAPPDATA\com.bongodex.desktop"
           New-Item -ItemType Directory -Force $data | Out-Null
           $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
