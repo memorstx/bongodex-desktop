@@ -63,11 +63,14 @@ From version 0.1.3, the app looks for new versions in this repository's releases
 while its window is closed. GitHub receives your IP address, as with any download, but none of the data above. The app
 rejects any update that isn't signed with the bongodex key. See [`app/src/updates.rs`](app/src/updates.rs).
 
+The copy from the Microsoft Store doesn't do this: the Store updates it.
+
 ## Structure
 
 - `core`: reads the game, adds up time and talks to bongodex. No window code.
 - `app`: the window, the icon next to the clock and startup, with [Tauri](https://tauri.app).
 - `ui`: the window's pages, in plain HTML, CSS and JavaScript.
+- `store`: the Microsoft Store package and the text and images of its page.
 
 ## Languages
 
@@ -87,5 +90,18 @@ cd app && npx @tauri-apps/cli@2.13.1 build        # create the installer
 To publish a version, raise it in `Cargo.toml`, push it to `main` and run the **Release** workflow. It needs the private
 signing key in the `TAURI_SIGNING_PRIVATE_KEY` secret. Never commit that key: installed copies only accept updates
 signed with it.
+
+### Microsoft Store
+
+On Windows, with the Windows SDK installed:
+
+```powershell
+.\store\build.ps1            # create the package in target\store
+.\store\build.ps1 -Install   # also install it on this PC, with Developer Mode on
+```
+
+`store/identity.json` holds test values until the app has a name reserved in Partner Center. Replace `name`, `publisher` and
+`publisherDisplayName` with the ones on its **Product identity** page, or the Store rejects the package. The package isn't signed: the
+Store signs it. The **Microsoft Store** workflow creates the package and tests it, but it publishes nothing.
 
 Set `BONGODEX_ORIGIN` when compiling to use another server.
