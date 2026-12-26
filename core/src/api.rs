@@ -65,6 +65,9 @@ pub struct SyncRequest<'a> {
     pub days: Vec<SyncDay<'a>>,
     pub state: Option<&'a GameState>,
     pub error_code: Option<&'static str>,
+    pub computer_name: Option<String>,
+    /// The app is about to close.
+    pub closing: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

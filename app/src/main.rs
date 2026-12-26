@@ -13,10 +13,10 @@ use bongodex_core::{
 use std::{
     sync::{
         atomic::{AtomicBool, AtomicU64},
-        Arc, Mutex,
+        mpsc, Arc, Mutex,
     },
     thread,
-    time::Instant,
+    time::{Duration, Instant},
 };
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_autostart::MacosLauncher;
@@ -81,6 +81,17 @@ fn record_in_background(app: AppHandle, engine: Arc<Engine>) {
     });
 }
 
+/// Tells bongodex that the app closed. A slow connection doesn't hold the exit for long.
+fn say_goodbye(engine: Arc<Engine>) {
+    engine.save();
+    let (done, wait) = mpsc::channel();
+    thread::spawn(move || {
+        engine.close();
+        let _ = done.send(());
+    });
+    let _ = wait.recv_timeout(Duration::from_secs(3));
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
@@ -120,7 +131,7 @@ fn main() {
         .run(|app, event| match event {
             // Closing the window keeps the app next to the clock.
             RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
-            RunEvent::Exit => app.state::<App>().engine.save(),
+            RunEvent::Exit => say_goodbye(app.state::<App>().engine.clone()),
             _ => {}
         });
 }
