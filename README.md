@@ -102,8 +102,8 @@ On Windows, with the Windows SDK installed:
 .\store\build.ps1 -Install   # also install it on this PC, with Developer Mode on
 ```
 
-`store/identity.json` holds test values until the app has a name reserved in Partner Center. Replace `name`, `publisher` and
-`publisherDisplayName` with the ones on its **Product identity** page, or the Store rejects the package. The package isn't signed: the
+`store/identity.json` holds the values from the app's **Product identity** page in Partner Center. The Store rejects a package
+with any others. The package isn't signed: the
 Store signs it. The **Microsoft Store** workflow creates the package and tests it, but it publishes nothing.
 
 Set `BONGODEX_ORIGIN` when compiling to use another server.

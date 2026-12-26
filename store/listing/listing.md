@@ -4,7 +4,7 @@ Copy each part into the matching field in Partner Center. Images are in this fol
 
 | Field | Value |
 | --- | --- |
-| Name | bongodex Desktop |
+| Name | bongodex desktop |
 | Price | Free |
 | Category | Utilities & tools |
 | Privacy policy | https://bongodex.com/privacy/desktop |
@@ -25,9 +25,9 @@ Your Bongo Cat time, sets and presets, on your bongodex profile.
 
 **Description**
 
-Requires the game Bongo Cat on Steam and a bongodex account. bongodex Desktop is in beta: your account needs an invitation to connect.
+Requires the game Bongo Cat on Steam and a bongodex account. bongodex desktop is in beta: your account needs an invitation to connect.
 
-Your cat has a story. bongodex Desktop connects the game on your PC with your bongodex account and builds a profile that is truly yours.
+Your cat has a story. bongodex desktop connects the game on your PC with your bongodex account and builds a profile that is truly yours.
 
 Connect it once, and it runs quietly next to the clock while you play.
 
@@ -53,9 +53,9 @@ Tu tiempo, tus sets y tus presets de Bongo Cat, en tu perfil de bongodex.
 
 **Descripción**
 
-Requiere el juego Bongo Cat en Steam y una cuenta de bongodex. bongodex Desktop está en beta: tu cuenta necesita una invitación para conectarse. Por ahora, la app está en inglés.
+Requiere el juego Bongo Cat en Steam y una cuenta de bongodex. bongodex desktop está en beta: tu cuenta necesita una invitación para conectarse. Por ahora, la app está en inglés.
 
-Tu gato tiene una historia. bongodex Desktop conecta el juego de tu PC con tu cuenta de bongodex y crea un perfil hecho a tu medida.
+Tu gato tiene una historia. bongodex desktop conecta el juego de tu PC con tu cuenta de bongodex y crea un perfil hecho a tu medida.
 
 Conéctala una vez y te acompaña junto al reloj mientras juegas.
 
@@ -75,7 +75,7 @@ bongodex, colección, tracker, estadísticas
 
 ## Why the app needs runFullTrust
 
-bongodex Desktop is a Win32 app built with Tauri. It reads the settings that the game Bongo Cat keeps in HKEY_CURRENT_USER, checks whether the game is running, and stays in the notification area. These need a full trust desktop app. It installs no drivers or services, and it does not need administrator rights.
+bongodex desktop is a Win32 app built with Tauri. It reads the settings that the game Bongo Cat keeps in HKEY_CURRENT_USER, checks whether the game is running, and stays in the notification area. These need a full trust desktop app. It installs no drivers or services, and it does not need administrator rights.
 
 ## Notes for certification
 
