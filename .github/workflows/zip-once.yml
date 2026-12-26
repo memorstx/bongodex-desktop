@@ -1,0 +1,22 @@
+name: Add the .zip to 0.1.5
+
+on:
+  push:
+    branches: [chore/zip-0.1.5]
+
+permissions:
+  contents: write
+
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          gh release download v0.1.5 --pattern '*-setup.exe' --output bongodex-desktop-setup.exe
+          echo "f52c78c70f82b99658c9eda1172cfa64f292cefcd297109387a5264b8c9739c0  bongodex-desktop-setup.exe" | sha256sum -c
+          zip -X bongodex-desktop.zip bongodex-desktop-setup.exe
+          gh release upload v0.1.5 bongodex-desktop.zip
