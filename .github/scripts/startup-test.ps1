@@ -16,6 +16,26 @@ Add-Type -Namespace Test -Name Native -MemberDefinition @"
 "@
 function Get-Window { [Test.Native]::FindWindow([IntPtr]::Zero, "bongodex | desktop") }
 function Close-Window { [void][Test.Native]::PostMessage((Get-Window), 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 5 }
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+# The page takes a moment to describe itself to other programs.
+function Find-Button($text) {
+  $named = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $text)
+  $isButton = [System.Windows.Automation.PropertyCondition]::new(
+    [System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+  $wanted = [System.Windows.Automation.AndCondition]::new($named, $isButton)
+  foreach ($i in 1..15) {
+    $window = [System.Windows.Automation.AutomationElement]::FromHandle((Get-Window))
+    $found = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $wanted)
+    if ($found) { return $found }
+    Start-Sleep 1
+  }
+}
+function Save-Picture($title) {
+  $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $picture = [System.Drawing.Bitmap]::new($screen.Width, $screen.Height)
+  [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
+  $picture.Save("$env:RUNNER_TEMP\startup-$title.png")
+}
 function Assert($what, $condition) {
   if (-not $condition) { throw "Failed: $what" }
   "OK: $what"
@@ -91,12 +111,15 @@ Stop-App
 if (-not (Test-Path $switches)) { New-Item $switches -Force | Out-Null }
 $off = [byte[]](3, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8)
 Set-ItemProperty $switches $name $off -Type Binary
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9222"
 Start-Process $exe
 Start-Sleep 10
 Assert "it stays off" (-not (Compare-Object (Get-ItemProperty $switches).$name $off))
-node .github/scripts/startup-test.mjs
-if ($LASTEXITCODE) { throw "The settings did not turn it on." }
+$button = Find-Button "Open with Windows"
+Save-Picture "off"
+Assert "the app's settings say so" $button
+$button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+Start-Sleep 3
+Save-Picture "on"
 $switch = (Get-ItemProperty $switches -Name $name -ErrorAction SilentlyContinue).$name
 Assert "the app's settings turn it on" ((Get-Entry) -and (-not $switch -or $switch[0] % 2 -eq 0))
 Stop-App

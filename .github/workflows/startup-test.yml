@@ -6,7 +6,7 @@ on:
     paths: &paths
       - app/**
       - ui/**
-      - .github/scripts/startup-test.*
+      - .github/scripts/startup-test.ps1
       - .github/workflows/startup-test.yml
   push:
     branches: [main]
