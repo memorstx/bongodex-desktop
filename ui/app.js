@@ -204,6 +204,22 @@ function done(name, equipped) {
   );
 }
 
+/** Only appears when the app doesn't open with the system. */
+function startup(error) {
+  if (status.opensWithSystem) return null;
+  const notice = el(
+    "div",
+    { className: "group" },
+    paragraph(t.settings.startupOff, "note center"),
+    button(t.settings.startup, "", async () => {
+      status.opensWithSystem = await invoke("open_with_system");
+      if (status.opensWithSystem) notice.remove();
+      else fail(error, "startup");
+    }),
+  );
+  return notice;
+}
+
 function settings() {
   const error = errorLine();
   show(
@@ -213,6 +229,7 @@ function settings() {
       "div",
       { className: "group push" },
       error,
+      startup(error),
       button(t.settings.unlink, "secondary", async () => {
         try {
           await invoke("unlink");

@@ -59,6 +59,11 @@ You can disconnect the app from its settings. To also delete what it sent, go to
 [bongodex.com/desktop](https://bongodex.com/desktop): your Bongo Cat items and your bongodex account stay the same. Until it is sent, the data stays in
 `%LOCALAPPDATA%\com.bongodex.desktop`.
 
+## Opening with Windows
+
+The app opens with Windows, next to the clock, once an account is connected. You can turn it off in Windows Settings, under
+**Apps > Startup**, and the app leaves it off. To turn it on again, use that same switch or the app's settings.
+
 ## Updates
 
 From version 0.1.3, the app looks for new versions in this repository's releases when it starts and every hour, and installs them

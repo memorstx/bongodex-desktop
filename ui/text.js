@@ -49,6 +49,8 @@ export const text = {
     settings: {
       connected: (name) => (name ? `Connected as ${name}` : "Connected to bongodex"),
       body: "Everything is ready. You can close this window and keep playing.",
+      startupOff: "The app doesn't open with Windows, so it only records after you open it.",
+      startup: "Open with Windows",
       unlink: "Disconnect",
       hint: "Your Bongo Cat items and your bongodex account won't change.",
       privacy: "Privacy",
@@ -57,6 +59,7 @@ export const text = {
     errors: {
       busy: "There are too many attempts right now. Try again in a few minutes.",
       unavailable: "We couldn't reach bongodex. Check your connection and try again.",
+      startup: "Windows didn't allow it. Turn it on in Windows Settings, under Apps > Startup.",
       notLinked: "The app is no longer connected.",
       privacy: "We couldn't open your browser. You can read it at bongodex.com/privacy/desktop.",
       browser: "We couldn't open your browser. Copy the link and open it yourself.",

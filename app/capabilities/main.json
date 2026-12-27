@@ -12,6 +12,7 @@
     "allow-cancel-link",
     "allow-open-page",
     "allow-finish-setup",
+    "allow-open-with-system",
     "allow-unlink"
   ]
 }
