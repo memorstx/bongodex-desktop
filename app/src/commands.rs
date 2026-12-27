@@ -1,9 +1,9 @@
 //! Everything the window can ask for.
 
-use crate::{browser, package, show_window, text, tray, App};
+use crate::{browser, show_window, startup, text, tray, App};
 use bongodex_core::{
     api::{ApiError, EquippedItem, LinkPoll, LinkStart, Registration},
-    engine::Status,
+    engine::{Activity, Status},
 };
 use serde::Serialize;
 use std::{
@@ -12,7 +12,6 @@ use std::{
     time::{Duration, Instant},
 };
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_autostart::ManagerExt;
 
 /// An unanswered code is replaced a few times. After that, the person decides.
 const MAX_RENEWALS: u32 = 3;
@@ -34,16 +33,18 @@ pub struct WindowStatus {
     status: Status,
     pending_link: Option<PendingLink>,
     beta: bool,
+    opens_with_system: bool,
     language: &'static str,
     version: &'static str,
 }
 
-#[tauri::command]
-pub fn status(state: State<App>) -> WindowStatus {
+#[tauri::command(async)]
+pub fn status(app: AppHandle, state: State<App>) -> WindowStatus {
     WindowStatus {
         status: state.engine.status(),
         pending_link: state.pending_link.lock().unwrap().clone(),
         beta: state.beta.load(Ordering::SeqCst),
+        opens_with_system: startup::is_on(&app),
         language: text::language(),
         version: bongodex_core::api::APP_VERSION,
     }
@@ -181,17 +182,29 @@ pub fn open_page(app: AppHandle, page: &str) -> Result<()> {
 }
 
 #[tauri::command]
-pub fn finish_setup(app: AppHandle, state: State<App>) {
-    // The app still works when the system refuses this. It can be changed in the system's startup settings.
-    if package::is_packaged() {
-        package::enable_startup_task();
-    } else {
-        let _ = app.autolaunch().enable();
-    }
-    state.engine.finish_setup();
+pub fn finish_setup(app: AppHandle) {
+    complete_setup(&app);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.close();
     }
+}
+
+/// Setup is complete once an account is connected.
+pub fn complete_setup(app: &AppHandle) {
+    let engine = &app.state::<App>().engine;
+    let status = engine.status();
+    let connected = matches!(status.activity, Activity::WaitingForGame | Activity::Recording);
+    if connected && !status.setup_done {
+        engine.finish_setup();
+        startup::keep_on(app);
+    }
+}
+
+/// Reports whether the app now opens with the system.
+#[tauri::command(async)]
+pub fn open_with_system(app: AppHandle) -> bool {
+    startup::turn_on(&app);
+    startup::is_on(&app)
 }
 
 #[tauri::command(async)]

@@ -3,10 +3,10 @@
 
 #[cfg(windows)]
 mod windows {
-    use std::{ptr::null_mut, thread};
+    use std::ptr::null_mut;
     use windows::{
-        core::h,
-        ApplicationModel::{Activation::ActivationKind, AppInstance, StartupTask},
+        core::{h, Result},
+        ApplicationModel::{Activation::ActivationKind, AppInstance, StartupTask, StartupTaskState},
     };
     use windows_sys::Win32::{Foundation::APPMODEL_ERROR_NO_PACKAGE, Storage::Packaging::Appx::GetCurrentPackageFullName};
 
@@ -23,23 +23,26 @@ mod windows {
                 .is_ok_and(|kind| kind == ActivationKind::StartupTask)
     }
 
+    fn startup_task() -> Result<StartupTask> {
+        StartupTask::GetAsync(h!("bongodex-startup"))?.join()
+    }
+
+    pub fn startup_task_is_on() -> bool {
+        startup_task()
+            .and_then(|task| task.State())
+            .is_ok_and(|state| matches!(state, StartupTaskState::Enabled | StartupTaskState::EnabledByPolicy))
+    }
+
     /// Windows keeps the task off if the person turned it off in its startup settings.
     pub fn enable_startup_task() {
-        // The answer can take a moment, and nothing depends on it.
-        thread::spawn(|| {
-            let enabled = StartupTask::GetAsync(h!("bongodex-startup"))
-                .and_then(|task| task.join())
-                .and_then(|task| task.RequestEnableAsync())
-                .and_then(|request| request.join());
-            if let Err(error) = enabled {
-                eprintln!("the app will not open with Windows: {error}");
-            }
-        });
+        if let Err(error) = startup_task().and_then(|task| task.RequestEnableAsync()?.join()) {
+            eprintln!("the app will not open with Windows: {error}");
+        }
     }
 }
 
 #[cfg(windows)]
-pub use windows::{enable_startup_task, is_packaged, opened_by_startup_task};
+pub use windows::{enable_startup_task, is_packaged, opened_by_startup_task, startup_task_is_on};
 
 #[cfg(not(windows))]
 pub fn is_packaged() -> bool {
@@ -50,6 +53,3 @@ pub fn is_packaged() -> bool {
 pub fn opened_by_startup_task() -> bool {
     false
 }
-
-#[cfg(not(windows))]
-pub fn enable_startup_task() {}

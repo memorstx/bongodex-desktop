@@ -3,7 +3,7 @@ name: Microsoft Store
 # Creates the Microsoft Store package, installs it on Windows and checks that it reads the game. It publishes nothing.
 on:
   push:
-    branches: [microsoft-store]
+    branches: [microsoft-store, fix/store-opens-with-windows]
   workflow_dispatch:
 
 permissions:
@@ -87,6 +87,21 @@ jobs:
           if ("$($state.game.equipped)" -ne "766 1613") { throw "It did not read the game's settings." }
           if (-not $state.days) { throw "It did not record any time." }
           if ($startup.State -ne 2) { throw "It will not open with Windows." }
+          if ($run -contains "bongodex Desktop") { throw "It also added the startup entry of the other copy." }
+      - name: Turn it off in Windows and open it again
+        run: |
+          $package = Get-AppxPackage (Get-Content store/identity.json -Raw | ConvertFrom-Json).name
+          $task = "HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\$($package.PackageFamilyName)\bongodex-startup"
+          Get-Process bongodex-desktop | Stop-Process -Force
+          # 1 is what Windows writes when the person turns it off.
+          Set-ItemProperty $task State 1
+          Start-Sleep 2
+          Start-Process "shell:AppsFolder\$($package.PackageFamilyName)!App"
+          Start-Sleep 15
+          if (-not (Get-Process bongodex-desktop -ErrorAction SilentlyContinue)) { throw "The app closed." }
+          $state = (Get-ItemProperty $task).State
+          "Startup task state: $state"
+          if ($state -ne 1) { throw "It turned itself on again." }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
