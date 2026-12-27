@@ -2,6 +2,7 @@
 
 mod browser;
 mod commands;
+mod startup;
 mod text;
 mod tray;
 mod updates;
@@ -18,8 +19,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
-use tauri_plugin_autostart::MacosLauncher;
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 /// Test builds can point somewhere else at compile time. Released builds cannot be redirected.
 const ORIGIN: &str = match option_env!("BONGODEX_ORIGIN") {
@@ -92,12 +92,19 @@ fn say_goodbye(engine: Arc<Engine>) {
     let _ = wait.recv_timeout(Duration::from_secs(3));
 }
 
+fn is_background(arguments: &[String]) -> bool {
+    arguments.iter().any(|argument| argument == BACKGROUND_FLAG)
+}
+
 fn main() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, arguments, _| {
+            if !is_background(&arguments) {
+                show_window(app);
+            }
+        }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![BACKGROUND_FLAG])))
         .invoke_handler(tauri::generate_handler![
             commands::status,
             commands::begin,
@@ -106,6 +113,7 @@ fn main() {
             commands::cancel_link,
             commands::open_page,
             commands::finish_setup,
+            commands::open_with_system,
             commands::unlink,
         ])
         .setup(|app| {
@@ -118,9 +126,14 @@ fn main() {
                 beta: AtomicBool::new(false),
             });
             tray::create(app.handle(), &engine.status())?;
-            let background = std::env::args().any(|argument| argument == BACKGROUND_FLAG);
-            if !background || !engine.status().setup_done {
+            let background = is_background(&std::env::args().collect::<Vec<_>>());
+            let setup_done = engine.status().setup_done;
+            if !background || !setup_done {
                 show_window(app.handle());
+            }
+            if setup_done {
+                // Installing a newer version by hand removes it.
+                startup::keep_on(app.handle());
             }
             record_in_background(app.handle().clone(), engine);
             updates::keep_current(app.handle().clone());
@@ -131,6 +144,8 @@ fn main() {
         .run(|app, event| match event {
             // Closing the window keeps the app next to the clock.
             RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
+            // The last step only confirms, so closing the window there is the same as finishing.
+            RunEvent::WindowEvent { event: WindowEvent::Destroyed, .. } => commands::complete_setup(app),
             RunEvent::Exit => say_goodbye(app.state::<App>().engine.clone()),
             _ => {}
         });

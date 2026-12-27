@@ -1,0 +1,51 @@
+name: Startup test
+
+# Replaces an older version on Windows and checks that the app opens with the computer, unless the person turned that off.
+on:
+  pull_request:
+    paths: &paths
+      - app/**
+      - ui/**
+      - .github/scripts/startup-test.*
+      - .github/workflows/startup-test.yml
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: startup-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  startup:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: windows-${{ hashFiles('Cargo.lock') }}
+          restore-keys: windows-
+      - run: npx --yes @tauri-apps/cli@2.13.1 build --bundles nsis
+        working-directory: app
+        env:
+          # Nothing in this test reaches the real website.
+          BONGODEX_ORIGIN: http://127.0.0.1:9
+      - name: Download the version to replace
+        run: gh release download v0.1.6 --pattern "*-setup.exe" --dir "$env:RUNNER_TEMP\old"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: .github/scripts/startup-test.ps1
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: startup-test
+          path: ${{ runner.temp }}/startup-*.png

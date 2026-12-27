@@ -8,6 +8,7 @@ fn main() {
         "cancel_link",
         "open_page",
         "finish_setup",
+        "open_with_system",
         "unlink",
     ])))
     .expect("the app configuration is valid");
