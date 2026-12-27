@@ -9,6 +9,13 @@ $state = "$env:LOCALAPPDATA\com.bongodex.desktop\state.json"
 function Get-Entry { (Get-ItemProperty $run -Name $name -ErrorAction SilentlyContinue).$name }
 function Get-App { Get-Process bongodex-desktop -ErrorAction SilentlyContinue }
 function Stop-App { Get-App | Stop-Process -Force; Start-Sleep 2 }
+# The app also has invisible helper windows, so this looks for the one with its name.
+Add-Type -Namespace Test -Name Native -MemberDefinition @"
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(IntPtr type, string title);
+[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
+"@
+function Get-Window { [Test.Native]::FindWindow([IntPtr]::Zero, "bongodex | desktop") }
+function Close-Window { [void][Test.Native]::PostMessage((Get-Window), 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 5 }
 function Assert($what, $condition) {
   if (-not $condition) { throw "Failed: $what" }
   "OK: $what"
@@ -58,16 +65,15 @@ Stop-App
 Start-Entry
 Start-Sleep 40
 Assert "it keeps running" ((Get-App).Count -eq 1)
-Assert "without a window" ((Get-App).MainWindowHandle -eq 0)
+Assert "without a window" ((Get-Window) -eq 0)
 Start-Entry
 Start-Sleep 5
-Assert "a second start changes nothing" ((Get-App).Count -eq 1 -and (Get-App).MainWindowHandle -eq 0)
+Assert "a second start changes nothing" ((Get-App).Count -eq 1 -and (Get-Window) -eq 0)
 Start-Process $exe
 Start-Sleep 8
-Assert "opening it by hand shows the window" ((Get-App).MainWindowHandle -ne 0)
-[void](Get-App).CloseMainWindow()
-Start-Sleep 5
-Assert "closing the window keeps it running" ((Get-App).Count -eq 1 -and (Get-App).MainWindowHandle -eq 0)
+Assert "opening it by hand shows the window" ((Get-Window) -ne 0)
+Close-Window
+Assert "closing the window keeps it running" ((Get-App).Count -eq 1 -and (Get-Window) -eq 0)
 Stop-App
 
 "--- The person closes the window on the last step instead of selecting Finish"
@@ -76,8 +82,7 @@ Set-State $false "test"
 Start-Process $exe
 Start-Sleep 8
 Assert "nothing is set before that" (-not (Get-Entry))
-[void](Get-App).CloseMainWindow()
-Start-Sleep 5
+Close-Window
 Assert "setup is complete" (Get-Content $state -Raw | ConvertFrom-Json).setupDone
 Assert "it opens with Windows" (Get-Entry)
 Stop-App
