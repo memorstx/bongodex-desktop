@@ -131,8 +131,8 @@ fn main() {
             if !background || !setup_done {
                 show_window(app.handle());
             }
-            if setup_done {
-                // Installing a newer version by hand removes it.
+            if setup_done && !tauri::is_dev() {
+                // Installing a newer version by hand removes the entry.
                 startup::keep_on(app.handle());
             }
             record_in_background(app.handle().clone(), engine);
