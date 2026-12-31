@@ -151,6 +151,15 @@ impl Engine {
     /// Changes to the account that Steam is using. Runs before every [`Engine::tick`].
     pub fn follow_steam(&self) -> bool {
         let Some(steam) = self.platform.steam_account() else { return false };
+        let leaving = {
+            let account = &self.store().account;
+            account.token.is_some() && account.is_other_than(Some(steam))
+        };
+        if leaving {
+            // Every account sees the same presets in the game. bongodex gives each one to whoever reports it first,
+            // so this account sends its own before the next one does.
+            self.close();
+        }
         // The answer to a request in progress belongs to the account that sent it.
         let _sending = match self.sending.try_lock() {
             Err(TryLockError::WouldBlock) => return false,
@@ -445,6 +454,35 @@ mod tests {
         engine.update(|store| store.account.steam_account = Some(1));
         play(11, 12);
         assert_eq!((engine.status().activity, recorded()), (Activity::Recording, 15));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn sends_its_presets_before_another_account_takes_over() {
+        use std::io::Read;
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", server.local_addr().unwrap());
+        let received = std::thread::spawn(move || {
+            let (mut request, _) = server.accept().unwrap();
+            request.set_read_timeout(Some(Duration::from_millis(500))).unwrap();
+            let (mut text, mut part) = (String::new(), [0; 4096]);
+            while let Ok(length @ 1..) = request.read(&mut part) {
+                text.push_str(&String::from_utf8_lossy(&part[..length]));
+            }
+            text
+        });
+        let path = std::env::temp_dir().join(format!("bongodex-leaving-{}.json", std::process::id()));
+        let steam = std::sync::Arc::new(Pretend(Mutex::new(Some(2))));
+        let engine = Engine::new(&origin, Box::new(steam), path.clone());
+        engine.update(|store| {
+            store.account.token = Some("one".into());
+            store.account.steam_account = Some(1);
+            store.account.game = Some(game::GameState { presets: vec![game::Preset { skin: 421, hat: 131, bongos: 0 }], ..Default::default() });
+        });
+        assert!(engine.follow_steam(), "changes even if bongodex does not answer");
+        let request = received.join().unwrap();
+        assert!(request.to_lowercase().contains("bearer one") && request.contains("\"skin\": 421"), "{request}");
+        assert_eq!(engine.status().activity, Activity::OtherAccount);
         std::fs::remove_file(path).unwrap();
     }
 
