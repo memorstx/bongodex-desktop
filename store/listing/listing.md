@@ -39,7 +39,8 @@ bongodex is a community project made by fans. It is not affiliated with, endorse
 - Keep a backup of your presets and favorites
 - Use several Steam accounts without mixing them
 - Recognize each of your PCs by its name in your account. Only you see it
-- Never reads which keys you press, your screen or your files
+- Keep your total and spent taps in your account
+- Never reads which keys you press, your screen or your personal files
 
 **Keywords**
 
@@ -67,7 +68,8 @@ bongodex es un proyecto de la comunidad hecho por fans. No está afiliado, avala
 - Guarda un respaldo de tus presets y favoritos
 - Usa varias cuentas de Steam sin mezclarlas
 - Reconoce cada una de tus PC por su nombre en tu cuenta. Solo tú lo ves
-- Nunca lee qué teclas pulsas, tu pantalla ni tus archivos
+- Guarda en tu cuenta tus taps totales y gastados
+- Nunca lee qué teclas pulsas, tu pantalla ni tus archivos personales
 
 **Palabras clave**
 
@@ -75,7 +77,7 @@ bongodex, colección, tracker, estadísticas
 
 ## Why the app needs runFullTrust
 
-bongodex desktop is a Win32 app built with Tauri. It reads the settings that the game Bongo Cat keeps in HKEY_CURRENT_USER, checks whether the game is running, and stays in the notification area. These need a full trust desktop app. It installs no drivers or services, and it does not need administrator rights.
+bongodex desktop is a Win32 app built with Tauri. It reads the settings that the game Bongo Cat keeps in HKEY_CURRENT_USER and the game's statistics that Steam keeps in its own folder, checks whether the game is running, and stays in the notification area. These need a full trust desktop app. It installs no drivers or services, and it does not need administrator rights.
 
 ## Notes for certification
 
