@@ -1,6 +1,6 @@
 //! The questions the app asks the operating system. None of them involve reading keys.
 
-use crate::game::RawValue;
+use crate::{game::RawValue, taps::Taps};
 use std::time::Duration;
 
 pub trait Platform: Send + Sync {
@@ -14,6 +14,8 @@ pub trait Platform: Send + Sync {
     fn computer_name(&self) -> Option<String>;
     /// Bongo Cat settings accepted by [`crate::game::is_relevant`]. `None` if they can't be read.
     fn game_settings(&self) -> Option<Vec<(String, RawValue)>>;
+    /// Taps of one Steam account, from the statistics that Steam keeps on this computer. `None` if they can't be read.
+    fn taps(&self, steam_account: u32) -> Option<Taps>;
 }
 
 #[cfg(windows)]
@@ -40,6 +42,9 @@ impl Platform for System {
         None
     }
     fn game_settings(&self) -> Option<Vec<(String, RawValue)>> {
+        None
+    }
+    fn taps(&self, _: u32) -> Option<Taps> {
         None
     }
 }

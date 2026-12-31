@@ -6,4 +6,5 @@ pub mod engine;
 pub mod game;
 pub mod platform;
 pub mod store;
+pub mod taps;
 pub mod usage;
