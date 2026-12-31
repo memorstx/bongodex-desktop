@@ -110,6 +110,10 @@ On Windows, with the Windows SDK installed:
 
 `store/identity.json` holds the values from the app's **Product identity** page in Partner Center. The Store rejects a package
 with any others. The package isn't signed: the
-Store signs it. The **Microsoft Store** workflow creates the package and tests it, but it publishes nothing.
+Store signs it. The **Microsoft Store** workflow creates the package and tests it.
+
+To send a new version, run that workflow from `main` and tick **Enviar esta versión a Microsoft Store**. Microsoft reviews it
+before it reaches people. It needs these repository secrets: `AZURE_AD_TENANT_ID`, `AZURE_AD_APPLICATION_CLIENT_ID`,
+`AZURE_AD_APPLICATION_SECRET` (it expires, so renew it) and `SELLER_ID`. A submission replaces any draft open in Partner Center.
 
 Set `BONGODEX_ORIGIN` when compiling to use another server.

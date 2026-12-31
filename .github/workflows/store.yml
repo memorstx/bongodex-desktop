@@ -1,17 +1,24 @@
 name: Microsoft Store
 
-# Creates the Microsoft Store package, installs it on Windows and checks that it reads the game. It publishes nothing.
+# Creates the Microsoft Store package, installs it on Windows and checks that it reads the game.
+# It sends the package to Microsoft only when a person starts it from main and ticks the box.
 on:
   push:
     branches: [microsoft-store, fix/store-opens-with-windows]
   workflow_dispatch:
+    inputs:
+      send:
+        description: Enviar esta versión a Microsoft Store
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
   group: store-${{ github.ref }}
-  cancel-in-progress: true
+  # A run that may be sending a package is never cut short.
+  cancel-in-progress: ${{ !inputs.send }}
 
 jobs:
   package:
@@ -112,3 +119,48 @@ jobs:
         with:
           name: bongodex-desktop-prueba-local
           path: target/store/files
+
+  submit:
+    needs: package
+    if: github.event_name == 'workflow_dispatch' && inputs.send && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      TENANT_ID: ${{ secrets.AZURE_AD_TENANT_ID }}
+      CLIENT_ID: ${{ secrets.AZURE_AD_APPLICATION_CLIENT_ID }}
+      CLIENT_SECRET: ${{ secrets.AZURE_AD_APPLICATION_SECRET }}
+      SELLER_ID: ${{ secrets.SELLER_ID }}
+    steps:
+      - name: Check the keys
+        run: |
+          $names = [ordered]@{
+            TENANT_ID = "AZURE_AD_TENANT_ID"; CLIENT_ID = "AZURE_AD_APPLICATION_CLIENT_ID"
+            CLIENT_SECRET = "AZURE_AD_APPLICATION_SECRET"; SELLER_ID = "SELLER_ID"
+          }
+          $missing = $names.Keys | Where-Object { -not [Environment]::GetEnvironmentVariable($_) } | ForEach-Object { $names[$_] }
+          if ($missing) {
+            "::error::Add these secrets in Settings > Secrets and variables > Actions: $($missing -join ', ')"
+            exit 1
+          }
+      # The same package that the job above installed and tested.
+      - uses: actions/download-artifact@v4
+        with:
+          name: bongodex-desktop-store
+          path: package
+      - uses: microsoft/microsoft-store-apppublisher@cc9910a8d59f2eb55cbb83df0a3800cf3b5300e0 # v1.4
+        with:
+          version: v0.4.5
+      - name: Sign in to Partner Center
+        run: |
+          msstore reconfigure --tenantId $env:TENANT_ID --sellerId $env:SELLER_ID --clientId $env:CLIENT_ID --clientSecret $env:CLIENT_SECRET
+          if ($LASTEXITCODE) { throw "Partner Center did not accept the keys." }
+      - name: Send it to the Store
+        run: |
+          $package = @(Get-ChildItem package -Filter *.msix)
+          if ($package.Count -ne 1) { throw "Expected one package, found $($package.Count)." }
+          msstore publish $package[0].FullName --appId 9N7SF3B2FHMR --replacePackages
+          if ($LASTEXITCODE) { throw "The package was not sent." }
+          "Sent $($package[0].Name). Microsoft reviews it before it reaches people." >> $env:GITHUB_STEP_SUMMARY

@@ -1,0 +1,13 @@
+name: Check the Store CLI
+on: {push: {branches: [microsoft-store]}}
+permissions: {contents: read}
+jobs:
+  cli:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: microsoft/microsoft-store-apppublisher@cc9910a8d59f2eb55cbb83df0a3800cf3b5300e0 # v1.4
+        with: {version: v0.4.5}
+      - run: |
+          msstore reconfigure --help
+          msstore publish --help
