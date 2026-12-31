@@ -1,6 +1,6 @@
 //! The complete list of requests that the app makes to bongodex.com.
 
-use crate::{game::GameState, usage::Day};
+use crate::{game::GameState, taps::Taps, usage::Day};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::time::Duration;
 
@@ -64,6 +64,7 @@ pub struct SyncRequest<'a> {
     pub app_version: &'static str,
     pub days: Vec<SyncDay<'a>>,
     pub state: Option<&'a GameState>,
+    pub taps: Option<Taps>,
     pub error_code: Option<&'static str>,
     pub computer_name: Option<String>,
     /// The app is about to close.
