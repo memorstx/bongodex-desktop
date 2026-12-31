@@ -280,7 +280,7 @@ impl Engine {
 
     fn send(&self, now: i64, closing: bool) -> Result<Vec<EquippedItem>, ApiError> {
         let _sending = self.sending.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let Account { token, days, game, .. } = self.store().account.clone();
+        let Account { token, days, game, steam_account: own, .. } = self.store().account.clone();
         let token = token.ok_or(ApiError::NotLinked)?;
         // Oldest first, so a long time offline catches up in order.
         let sent: Vec<_> = days.iter().take(MAX_DAYS_PER_SYNC).collect();
@@ -288,6 +288,8 @@ impl Engine {
             app_version: APP_VERSION,
             days: sent.iter().map(|&(day, usage)| SyncDay { day, usage }).collect(),
             state: game.as_ref(),
+            // Always those of the connected account, even while Steam uses another one.
+            taps: own.and_then(|account| self.platform.taps(account)),
             error_code: self.runtime().error_code,
             computer_name: self.platform.computer_name(),
             closing,
@@ -381,6 +383,7 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::taps::Taps;
 
     #[test]
     fn sends_after_the_hour_once_the_interval_has_passed() {
@@ -411,6 +414,9 @@ mod tests {
         }
         fn game_settings(&self) -> Option<Vec<(String, game::RawValue)>> {
             Some(vec![("EQUIPPED_ITEMS_3_h1".into(), game::RawValue::Text("[1]".into()))])
+        }
+        fn taps(&self, account: u32) -> Option<Taps> {
+            Some(Taps { total: 1000 + account, spent: 400 })
         }
     }
 
@@ -482,6 +488,7 @@ mod tests {
         assert!(engine.follow_steam(), "changes even if bongodex does not answer");
         let request = received.join().unwrap();
         assert!(request.to_lowercase().contains("bearer one") && request.contains("\"skin\": 421"), "{request}");
+        assert!(request.contains("\"total\": 1001"), "the taps of the account that leaves: {request}");
         assert_eq!(engine.status().activity, Activity::OtherAccount);
         std::fs::remove_file(path).unwrap();
     }

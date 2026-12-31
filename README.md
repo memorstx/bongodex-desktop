@@ -20,6 +20,7 @@ bongodex account needs an invitation to connect.
 | Favorites | `Favorite_*` |
 | Presets | `PRESETS` |
 | UI theme | `UI_THEME` |
+| All your taps and the ones you have spent | the Bongo Cat statistics that Steam keeps in `appcache\stats` |
 | Whether the game is open | the list of running processes |
 | Which Steam account is in use | `HKCU\Software\Valve\Steam\ActiveProcess`, `ActiveUser` |
 | Your computer's name | the system settings |
@@ -30,8 +31,8 @@ With that, it adds up how long the game is open, how long you are active or away
 emoji and UI theme is in use. It also counts your active time in each hour of the day, how many times you play, your
 longest session and how many times you change your set.
 
-It never reads which keys you press, your screen, your files, or any other value of the game's
-settings, such as lobbies or other players.
+It never reads which keys you press, your screen, your personal files, or any other value of the game's
+settings and statistics, such as lobbies or other players.
 
 ## Several Steam accounts
 

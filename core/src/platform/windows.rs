@@ -1,6 +1,9 @@
 use super::Platform;
-use crate::game::{is_relevant, RawValue};
-use std::{ffi::OsString, mem::size_of, os::windows::ffi::OsStringExt, path::PathBuf, time::Duration};
+use crate::{
+    game::{is_relevant, RawValue},
+    taps::{self, Taps},
+};
+use std::{ffi::OsString, fs, mem::size_of, os::windows::ffi::OsStringExt, path::PathBuf, time::Duration};
 use windows_sys::Win32::{
     Foundation::{CloseHandle, INVALID_HANDLE_VALUE},
     System::{
@@ -19,6 +22,7 @@ use winreg::{
 
 const GAME_PROCESS: &str = "BongoCat.exe";
 const GAME_DATA_FOLDER: &str = "BongoCat_Data";
+const STEAM: &str = r"Software\Valve\Steam";
 const STEAM_PROCESS: &str = r"Software\Valve\Steam\ActiveProcess";
 const GAME_SETTINGS: &str = r"Software\Irox Games\BongoCat";
 
@@ -84,6 +88,14 @@ impl Platform for System {
                 .collect(),
         )
     }
+
+    fn taps(&self, steam_account: u32) -> Option<Taps> {
+        let steam: String = RegKey::predef(HKEY_CURRENT_USER).open_subkey(STEAM).ok()?.get_value("SteamPath").ok()?;
+        let folder = PathBuf::from(steam).join("appcache").join("stats");
+        let schema = fs::read(folder.join(format!("UserGameStatsSchema_{}.bin", taps::GAME))).ok()?;
+        let stats = fs::read(folder.join(format!("UserGameStats_{steam_account}_{}.bin", taps::GAME))).ok()?;
+        taps::parse(&schema, &stats)
+    }
 }
 
 /// Other apps share the name BongoCat.exe. The game has its Unity data folder beside it.
@@ -134,6 +146,25 @@ mod tests {
         assert_eq!(System.steam_account(), Some(22202));
         key.set_value("ActiveUser", &0u32).unwrap();
         assert_eq!(System.steam_account(), None);
+    }
+
+    #[test]
+    fn reads_the_taps_of_the_account_asked_for() {
+        let folder = std::env::temp_dir().join(format!("bongodex-steam-{}", std::process::id()));
+        let stats = folder.join("appcache").join("stats");
+        fs::create_dir_all(&stats).unwrap();
+        let (key, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(STEAM).unwrap();
+        // Steam writes its own path with forward slashes.
+        key.set_value("SteamPath", &folder.to_str().unwrap().replace('\\', "/")).unwrap();
+        fs::write(
+            stats.join("UserGameStatsSchema_3419430.bin"),
+            b"\x003419430\0\x00stats\0\x002\0\x01name\0BongoTap\0\x08\x007\0\x01name\0BongoMinus\0\x08\x08\x08\x08",
+        )
+        .unwrap();
+        fs::write(stats.join("UserGameStats_5_3419430.bin"), b"\x00cache\0\x002\0\x02data\0\x09\0\0\0\x08\x007\0\x02data\0\x04\0\0\0\x08\x08\x08").unwrap();
+        assert_eq!(System.taps(5), Some(Taps { total: 9, spent: 4 }));
+        assert_eq!(System.taps(6), None);
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

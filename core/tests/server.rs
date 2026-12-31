@@ -7,6 +7,7 @@ use bongodex_core::{
     engine::{Activity, Engine, TICK},
     game::RawValue,
     platform::Platform,
+    taps::Taps,
 };
 use std::{
     env, fs,
@@ -36,6 +37,9 @@ impl Platform for Pretend {
             ("EQUIPPED_ITEMS_3_h1".into(), RawValue::Text(equipped.into())),
             ("Favorite_599_h2".into(), RawValue::Number(1)),
         ])
+    }
+    fn taps(&self, _: u32) -> Option<Taps> {
+        Some(Taps { total: 900, spent: 400 })
     }
 }
 
